@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10111b"><title>AI Reel Studio by Akshat</title>
+<style>
+:root{color-scheme:dark;--bg:#10111b;--panel:#191b29;--muted:#9ca3b8;--line:#2d3043;--accent:#a78bfa;--pink:#f472b6}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -10%,#33234b 0,transparent 35%),var(--bg);color:#f7f5ff;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:24px 18px 18px;max-width:1000px;margin:auto} .brand{font-size:12px;letter-spacing:2px;color:#c4b5fd;font-weight:800}.brand b{color:#f9a8d4}h1{font-size:clamp(26px,6vw,40px);margin:8px 0 4px}p{color:var(--muted);line-height:1.5;margin:6px 0}
+main{max-width:1000px;margin:auto;padding:0 16px 40px;display:grid;gap:16px}.card{background:linear-gradient(145deg,#1b1d2c,#151725);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 14px 40px #0003}.card h2{font-size:17px;margin:0 0 12px}.upload{display:block;border:1.5px dashed #65568c;border-radius:16px;padding:24px 14px;text-align:center;background:#211d32;cursor:pointer}.upload strong{display:block;font-size:16px;margin:6px}.upload input{display:none}.small{font-size:12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#202233;border:1px solid var(--line);padding:12px;border-radius:13px;min-height:58px}.toggle span{font-size:13px;font-weight:650}.toggle input{width:19px;height:19px;accent-color:var(--accent)}
+select,button{font:inherit;border-radius:12px;border:1px solid var(--line);padding:12px;background:#222438;color:white;width:100%}button{border:0;background:linear-gradient(100deg,#8b5cf6,#db6ab2);font-weight:800;cursor:pointer;margin-top:12px;padding:14px}button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.preview{background:#080910;border-radius:16px;min-height:280px;display:grid;place-items:center;overflow:hidden}.preview video{max-height:520px;max-width:100%;object-fit:contain}.empty{text-align:center;color:var(--muted);padding:35px}.clips{display:grid;gap:8px;margin-top:12px}.clip{display:flex;align-items:center;gap:10px;background:#202233;border-radius:10px;padding:8px;font-size:13px}.clip video{width:54px;height:62px;object-fit:cover;border-radius:7px}.clip span{overflow-wrap:anywhere}.status{font-size:12px;color:#c4b5fd;margin-top:10px;min-height:18px}
+@media(min-width:760px){main{grid-template-columns:1.05fr .95fr}.wide{grid-column:1/-1}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head>
+<body>
+<header><div class="brand">AKSHAT <b>CREATIVE LAB</b></div><h1>AI Reel Studio <span style="color:#d8b4fe">by Akshat</span></h1><p>Turn your clips into a polished vertical reel. Your selected videos stay on this device in this prototype.</p></header>
+<main>
+<section class="card">
+<h2>01 · Add your clips</h2>
+<label class="upload"><div style="font-size:30px">＋</div><strong>Choose 5–10 video clips</strong><span class="small">MP4, MOV or WebM · select multiple files</span><input id="files" type="file" accept="video/*" multiple></label>
+<div class="clips" id="clips"></div><div class="status" id="uploadStatus">No clips selected yet.</div>
+</section>
+<section class="card">
+<h2>02 · Reel preview</h2><div class="preview" id="preview"><div class="empty">Your first selected clip will appear here.</div></div>
+<div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option>AI decides</option><option>15 seconds</option><option>30 seconds</option><option>60 seconds</option></select></div></div>
+</section>
+<section class="card wide">
+<h2>03 · AI enhancement studio</h2><p>Choose the finishing style. These are the planned editing controls for the first build.</p>
+<div class="grid">
+<label class="toggle"><span>✨ Beautify / skin-friendly look</span><input type="checkbox" id="beautify" checked></label>
+<label class="toggle"><span>📸 Auto portrait framing</span><input type="checkbox" id="portrait" checked></label>
+<label class="toggle"><span>🎬 Auto cinematic look</span><input type="checkbox" id="cinematic" checked></label>
+<label class="toggle"><span>🔍 Video quality improvement</span><input type="checkbox" id="quality" checked></label>
+<label class="toggle"><span>🎨 Auto colour correction</span><input type="checkbox" id="color" checked></label>
+<label class="toggle"><span>⚡ Smart cuts & transitions</span><input type="checkbox" id="cuts" checked></label>
+<label class="toggle"><span>🎵 Beat-sync music</span><input type="checkbox" id="beats" checked></label>
+<label class="toggle"><span>💬 Auto captions</span><input type="checkbox" id="captions"></label>
+</div>
+<div style="margin-top:14px"><label class="small" for="music">Music selection</label><select id="music"><option>AI chooses a suitable track</option><option>I'll add my own music</option><option>No background music</option></select></div>
+<button id="analyze" disabled>Analyze my clips</button><div class="status" id="processStatus">Select video clips to begin.</div>
+<p class="small">Prototype stage: clip selection and preview work. AI scene analysis, face-aware framing, enhancement and final MP4 export are being built next; no finished video is generated yet.</p>
+</section>
+</main>
+<script>
+const input=document.getElementById('files'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),analyze=document.getElementById('analyze'),processStatus=document.getElementById('processStatus');let urls=[];
+input.addEventListener('change',()=>{urls.forEach(URL.revokeObjectURL);urls=[];clips.innerHTML='';preview.innerHTML='<div class="empty">Your first selected clip will appear here.</div>';const files=[...input.files].filter(f=>f.type.startsWith('video/'));if(files.length>10)status.textContent='Please select no more than 10 clips.';else status.textContent=files.length?files.length+' clip(s) ready.':'No clips selected.';analyze.disabled=files.length===0||files.length>10;files.forEach((f,i)=>{const u=URL.createObjectURL(f);urls.push(u);const item=document.createElement('div');item.className='clip';const v=document.createElement('video');v.src=u;v.muted=true;v.playsInline=true;const s=document.createElement('span');s.textContent=(i+1)+'. '+f.name;item.append(v,s);clips.append(item);if(i===0){const pv=document.createElement('video');pv.src=u;pv.controls=true;pv.playsInline=true;preview.replaceChildren(pv)}});processStatus.textContent='Ready for the next development step.'});
+document.getElementById('ratio').addEventListener('change',e=>{const v=preview.querySelector('video');if(!v)return;v.style.aspectRatio=e.target.value==='9:16'?'9 / 16':e.target.value==='4:5'?'4 / 5':'16 / 9';v.style.width=e.target.value==='16:9'?'100%':'auto';v.style.height='auto';v.style.maxHeight='520px'});
+analyze.addEventListener('click',()=>{const names=['Beautify','Auto portrait','Cinematic look','Quality improvement','Colour correction','Smart cuts','Beat-sync','Captions'];const ids=['beautify','portrait','cinematic','quality','color','cuts','beats','captions'];const chosen=ids.filter(id=>document.getElementById(id).checked).map(id=>names[ids.indexOf(id)]);processStatus.textContent='Prototype settings saved locally: '+(chosen.join(', ')||'No enhancements')+'. AI processing and export are not connected yet.'});
+window.addEventListener('beforeunload',()=>urls.forEach(URL.revokeObjectURL));
+</script></body></html>
