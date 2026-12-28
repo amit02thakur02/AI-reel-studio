@@ -54,54 +54,106 @@ analyze.addEventListener('click',()=>{const names=['Beautify','Auto portrait','C
 
 async function renderWebM(){
  if(!selectedFiles.length)return;
- if(!('MediaRecorder' in window)||!HTMLCanvasElement.prototype.captureStream){renderStatus.textContent='Video export is not supported in this browser. Try an updated Chrome browser.';return;}
- renderButton.disabled=true;analyze.disabled=true;downloadReel.hidden=true;renderStatus.textContent='Preparing video…';
- const canvas=document.createElement('canvas');const ratio=document.getElementById('ratio').value;
- canvas.width=ratio==='16:9'?1280:720;canvas.height=ratio==='4:5'?900:ratio==='16:9'?720:1280;
- const ctx=canvas.getContext('2d');const video=document.createElement('video');video.muted=true;video.playsInline=true;video.preload='auto';
- const stream=canvas.captureStream(30);const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
- if(!mime){renderStatus.textContent='This browser does not support WebM video recording.';renderButton.disabled=false;analyze.disabled=false;return;}
- let recorder;const chunks=[];
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){
+  renderStatus.textContent='Export is not supported in this browser. Open this app in the latest Chrome and try again.';
+  return;
+ }
+ renderButton.disabled=true;analyze.disabled=true;downloadReel.hidden=true;
+ renderStatus.textContent='Preparing video…';
+ const canvas=document.createElement('canvas');
+ const ratio=document.getElementById('ratio').value;
+ canvas.width=ratio==='16:9'?1280:720;
+ canvas.height=ratio==='4:5'?900:ratio==='16:9'?720:1280;
+ const ctx=canvas.getContext('2d');
+ if(!ctx)throw new Error('Could not create the video canvas.');
+ const video=document.createElement('video');
+ video.muted=true;video.defaultMuted=true;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
+ const stream=canvas.captureStream(30);
+ const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ if(!mime){
+  stream.getTracks().forEach(track=>track.stop());
+  renderStatus.textContent='This browser cannot create WebM files. Please use the latest Google Chrome.';
+  renderButton.disabled=false;analyze.disabled=false;return;
+ }
+ let recorder=null,stopped=null,rendered=0;
+ const chunks=[];
+ const waitFor=(eventName,timeoutMs=20000)=>new Promise((resolve,reject)=>{
+  let timer=setTimeout(()=>{cleanup();reject(new Error('Timed out while loading the video. Try a shorter or different clip.'));},timeoutMs);
+  const cleanup=()=>{clearTimeout(timer);video.removeEventListener(eventName,onDone);video.removeEventListener('error',onError);};
+  const onDone=()=>{cleanup();resolve();};
+  const onError=()=>{cleanup();reject(new Error('Could not decode one of the selected videos. Try exporting an MP4 (H.264) clip.'));};
+  video.addEventListener(eventName,onDone,{once:true});video.addEventListener('error',onError,{once:true});
+ });
  try{
-  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5000000});
+  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4000000});
   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
-  const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error('The browser video recorder failed.'));});
-  recorder.start(500);
+  stopped=new Promise((resolve,reject)=>{
+   recorder.addEventListener('stop',resolve,{once:true});
+   recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
+  });
   const durationChoice=document.getElementById('duration').value;
-  const target=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:durationChoice==='60 seconds'?60:Math.min(30,selectedFiles.reduce((sum,file)=>sum+0,0)+30);
-  const perClip=target/selectedFiles.length;let rendered=0;
-  for(let i=0;i<selectedFiles.length;i++){
-   const url=urls[i];video.src=url;video.load();
-   await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error('Could not read video: '+selectedFiles[i].name));});
-   const segment=Math.min(video.duration,perClip);
-   if(!Number.isFinite(segment)||segment<=0)continue;
-   await video.play();
-   const started=performance.now();
+  const target=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:durationChoice==='60 seconds'?60:30;
+  const perClip=target/selectedFiles.length;
+  recorder.start(1000);
+  for(let i=0;i<selectedFiles.length&&rendered<target;i++){
+   renderStatus.textContent='Loading clip '+(i+1)+' of '+selectedFiles.length+'…';
+   video.pause();video.removeAttribute('src');video.load();
+   const metadataReady=waitFor('loadedmetadata');
+   video.src=urls[i];video.load();
+   await metadataReady;
+   if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error('Clip '+(i+1)+' has an unsupported or unreadable duration.');
+   if(video.readyState<2)await waitFor('loadeddata');
+   const segment=Math.min(video.duration,perClip,target-rendered);
+   if(segment<=0)continue;
+   video.currentTime=0;
+   if(video.readyState<2)await waitFor('loadeddata');
+   try{await video.play();}catch(e){throw new Error('Playback was blocked for clip '+(i+1)+'. Reopen the app in Chrome and try again.');}
+   // Draw the decoded first frame before starting the timed frame loop.
+   const drawFrame=()=>{
+    const vw=video.videoWidth,vh=video.videoHeight;
+    if(!vw||!vh)throw new Error('The video has no readable picture frames.');
+    const scale=Math.max(canvas.width/vw,canvas.height/vh);
+    const dw=vw*scale,dh=vh*scale;
+    ctx.fillStyle='#080910';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(video,(canvas.width-dw)/2,(canvas.height-dh)/2,dw,dh);
+   };
+   drawFrame();
+   const clipStart=video.currentTime;
    await new Promise((resolve,reject)=>{
-    const draw=()=>{
-     if(video.error){reject(new Error('Video playback failed: '+selectedFiles[i].name));return;}
-     const vw=video.videoWidth||1,vh=video.videoHeight||1;
-     const scale=Math.max(canvas.width/vw,canvas.height/vh);
-     const dw=vw*scale,dh=vh*scale;
-     ctx.fillStyle='#080910';ctx.fillRect(0,0,canvas.width,canvas.height);
-     ctx.drawImage(video,(canvas.width-dw)/2,(canvas.height-dh)/2,dw,dh);
-     const elapsed=(performance.now()-started)/1000;
-     renderStatus.textContent='Rendering clip '+(i+1)+' of '+selectedFiles.length+' · '+Math.min(100,Math.round(((rendered+Math.min(elapsed,segment))/target)*100))+'%';
-     if(video.ended||video.currentTime>=segment||elapsed>=segment+2){video.pause();resolve();return;}
-     requestAnimationFrame(draw);
+    let frameId=0;
+    const tick=()=>{
+     try{
+      if(video.error)throw new Error('Video playback failed on clip '+(i+1)+'.');
+      drawFrame();
+      const elapsed=Math.max(0,video.currentTime-clipStart);
+      renderStatus.textContent='Rendering clip '+(i+1)+' of '+selectedFiles.length+' · '+Math.min(100,Math.round(((rendered+Math.min(elapsed,segment))/target)*100))+'%';
+      if(video.ended||elapsed>=segment){video.pause();resolve();return;}
+      frameId=requestAnimationFrame(tick);
+     }catch(err){cancelAnimationFrame(frameId);video.pause();reject(err);}
     };
-    requestAnimationFrame(draw);
+    frameId=requestAnimationFrame(tick);
    });
-   rendered+=segment;video.pause();
-   if(rendered>=target)break;
+   rendered+=segment;
+   video.pause();
   }
-  recorder.stop();await stopped;
-  if(!chunks.length)throw new Error('The browser produced an empty video file.');
-  const blob=new Blob(chunks,{type:mime});if(renderedUrl)URL.revokeObjectURL(renderedUrl);renderedUrl=URL.createObjectURL(blob);
-  downloadReel.href=renderedUrl;downloadReel.hidden=false;downloadReel.textContent='Download your reel ('+(blob.size/1048576).toFixed(1)+' MB)';
-  renderStatus.textContent='Export complete. WebM video created ('+Math.round(rendered)+' seconds). Original clip audio, music mixing and AI effects are not included in this first export.';
- }catch(error){if(recorder&&recorder.state!=='inactive')recorder.stop();renderStatus.textContent='Export failed: '+error.message;}
- finally{video.pause();stream.getTracks().forEach(track=>track.stop());renderButton.disabled=false;analyze.disabled=selectedFiles.length===0;}
+  if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
+  await stopped;
+  if(!chunks.length)throw new Error('The browser returned an empty video. Try fewer or shorter clips.');
+  const blob=new Blob(chunks,{type:mime});
+  if(blob.size<1000)throw new Error('The exported file is too small to be a valid video. Try again in Chrome.');
+  if(renderedUrl)URL.revokeObjectURL(renderedUrl);
+  renderedUrl=URL.createObjectURL(blob);
+  downloadReel.href=renderedUrl;downloadReel.hidden=false;
+  downloadReel.textContent='Download your reel ('+(blob.size/1048576).toFixed(1)+' MB)';
+  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · WebM. This first export does not yet mix music or apply AI effects.';
+ }catch(error){
+  if(recorder&&recorder.state!=='inactive'){try{recorder.stop();}catch(_){}}
+  renderStatus.textContent='Export failed: '+(error&&error.message?error.message:'Unexpected browser error. Please try again.');
+ }finally{
+  video.pause();video.removeAttribute('src');video.load();
+  stream.getTracks().forEach(track=>track.stop());
+  renderButton.disabled=selectedFiles.length===0;analyze.disabled=selectedFiles.length===0;
+ }
 }
 renderButton.addEventListener('click',renderWebM);
 
