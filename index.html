@@ -75,9 +75,9 @@ async function renderWebM(){
  try{
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
-  if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();videoSource=audioContext.createMediaElementSource(video);videoSource.connect(mixedAudio);if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);}}
+  if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();videoSource=audioContext.createMediaElementSource(video);videoSource.connect(mixedAudio);if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}}
   await audioContext.resume();
-  if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);}
+  if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}
   if(musicUrl){musicPreview.loop=true;musicPreview.currentTime=0;}
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4000000});
