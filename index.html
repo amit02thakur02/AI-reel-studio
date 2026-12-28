@@ -277,6 +277,25 @@ async function convertClipsForBrowser(){
  }
  return convertedUrls;
 }
+async function repairWebmDuration(blob,durationMs){
+ if(!window.ysFixWebmDuration){
+  const sources=[
+   'https://cdn.jsdelivr.net/npm/fix-webm-duration@1.0.6/fix-webm-duration.js',
+   'https://unpkg.com/fix-webm-duration@1.0.6/fix-webm-duration.js'
+  ];
+  let lastError=null;
+  for(const src of sources){
+   try{
+    await new Promise((resolve,reject)=>{
+     const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=()=>{script.remove();reject(new Error('Could not load WebM metadata repair library'));};document.head.appendChild(script);
+    });
+    if(window.ysFixWebmDuration)break;
+   }catch(error){lastError=error;}
+  }
+  if(!window.ysFixWebmDuration)throw lastError||new Error('WebM metadata repair is unavailable');
+ }
+ return await window.ysFixWebmDuration(blob,durationMs,undefined,{logger:false});
+}
 async function renderWebM(){
  if(!selectedFiles.length)return;
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){
@@ -499,8 +518,13 @@ async function renderWebM(){
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
   await stopped;
   if(!chunks.length)throw new Error('The browser returned an empty video. Try fewer or shorter clips.');
-  const blob=new Blob(chunks,{type:mime});
+  let blob=new Blob(chunks,{type:mime});
   if(blob.size<1000)throw new Error('The exported file is too small to be a valid video. Try again in Chrome.');
+  if(!mime.toLowerCase().includes('mp4')){
+   currentStage='adding video duration metadata';
+   try{blob=await repairWebmDuration(blob,rendered*1000);}
+   catch(metadataError){renderStatus.textContent='Video rendered; duration metadata could not be repaired on this browser. '+(metadataError&&metadataError.message?metadataError.message:'');}
+  }
   if(renderedUrl)URL.revokeObjectURL(renderedUrl);
   renderedUrl=URL.createObjectURL(blob);
   downloadReel.href=renderedUrl;downloadReel.hidden=false;
