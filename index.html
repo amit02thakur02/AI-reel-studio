@@ -329,7 +329,7 @@ async function renderWebM(){
    compatible.push(await canBrowserDecode(selectedFiles[i]));
   }
   if(compatible.every(Boolean)){
-   exportUrls=urls.slice();
+   exportUrls=selectedFiles.map(file=>URL.createObjectURL(file));
   }else{
    currentStage='converting unsupported clips to MP4 (H.264/AAC)';
    renderStatus.textContent='Preparing converter for clips this phone cannot decode…';
