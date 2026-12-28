@@ -76,7 +76,7 @@ availableAudioButton.addEventListener('click',()=>{
 removeMusic.addEventListener('click',async()=>{if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=null;musicPreview.pause();musicPreview.removeAttribute('src');musicPreview.style.display='none';musicFile.value='';removeMusic.style.display='none';musicStatus.textContent='Music removed.';try{await clearStoredMusic();}catch(_){}});
 readStoredMusic().then(saved=>{if(saved&&saved.blob)applyMusic(saved.blob,saved.name||'Saved music');}).catch(()=>{});
 
-const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),clearClips=document.getElementById('clearClips');let urls=[],selectedFiles=[];let ffmpegInstance=null,ffmpegLoadPromise=null,ffmpegWorkerBlobUrl=null;
+const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),clearClips=document.getElementById('clearClips');let urls=[],selectedFiles=[];let ffmpegInstance=null,ffmpegLoadPromise=null,ffmpegWorkerBlobUrl=null,ffmpegAssetBlobUrls=[];
 function refreshClipUI(){
  clips.replaceChildren();
  selectedFiles.forEach((file,index)=>{
@@ -143,8 +143,11 @@ async function loadFFmpegEngine(){
   renderStatus.textContent='Downloading converter engine… keep the app open.';
   const coreURL=await fetchAsBlobURL(coreBase+'/ffmpeg-core.js','text/javascript');
   const wasmURL=await fetchAsBlobURL(coreBase+'/ffmpeg-core.wasm','application/wasm');
-  try{await engine.load({classWorkerURL:ffmpegWorkerBlobUrl,coreURL,wasmURL});}
-  finally{URL.revokeObjectURL(coreURL);URL.revokeObjectURL(wasmURL);}
+  // FFmpeg's worker can import the core script after load() has resolved on some
+  // Android WebView/Chrome builds. Keep these blob URLs alive for the lifetime
+  // of the page instead of revoking them immediately after engine.load().
+  ffmpegAssetBlobUrls.push(coreURL,wasmURL);
+  await engine.load({classWorkerURL:ffmpegWorkerBlobUrl,coreURL,wasmURL});
   engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
   ffmpegInstance=engine;
   return engine;
