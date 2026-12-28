@@ -69,6 +69,7 @@ async function loadFFmpegEngine(){
   const wasmURL=await fetchAsBlobURL(coreBase+'/ffmpeg-core.wasm','application/wasm');
   try{await engine.load({classWorkerURL:ffmpegWorkerBlobUrl,coreURL,wasmURL});}
   finally{URL.revokeObjectURL(coreURL);URL.revokeObjectURL(wasmURL);}
+  engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
   ffmpegInstance=engine;
   return engine;
  })().catch(error=>{ffmpegLoadPromise=null;throw error;});
@@ -223,6 +224,7 @@ async function renderWebM(){
   if(musicPreview)musicPreview.pause();
   // Keep the audio context and media-element source nodes alive so repeat exports work.
   stream.getTracks().forEach(track=>track.stop());
+  exportUrls.forEach(url=>URL.revokeObjectURL(url));
   renderButton.disabled=selectedFiles.length===0;
  }
 }
