@@ -9,7 +9,7 @@
 header{padding:24px 18px 18px;max-width:1000px;margin:auto} .brand{font-size:12px;letter-spacing:2px;color:#c4b5fd;font-weight:800}.brand b{color:#f9a8d4}h1{font-size:clamp(26px,6vw,40px);margin:8px 0 4px}p{color:var(--muted);line-height:1.5;margin:6px 0}
 main{max-width:1000px;margin:auto;padding:0 16px 40px;display:grid;gap:16px}.card{background:linear-gradient(145deg,#1b1d2c,#151725);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 14px 40px #0003}.card h2{font-size:17px;margin:0 0 12px}.upload{display:block;border:1.5px dashed #65568c;border-radius:16px;padding:24px 14px;text-align:center;background:#211d32;cursor:pointer}.upload strong{display:block;font-size:16px;margin:6px}.upload input{display:none}.small{font-size:12px;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#202233;border:1px solid var(--line);padding:12px;border-radius:13px;min-height:58px}.toggle span{font-size:13px;font-weight:650}.toggle input{width:19px;height:19px;accent-color:var(--accent)}
-select,button{font:inherit;border-radius:12px;border:1px solid var(--line);padding:12px;background:#222438;color:white;width:100%}button{border:0;background:linear-gradient(100deg,#8b5cf6,#db6ab2);font-weight:800;cursor:pointer;margin-top:12px;padding:14px}button:disabled{opacity:.45;cursor:not-allowed}
+select,button{font:inherit;border-radius:12px;border:1px solid var(--line);padding:12px;background:#222438;color:white;width:100%}button{border:0;background:linear-gradient(100deg,#8b5cf6,#db6ab2);font-weight:800;cursor:pointer;margin-top:12px;padding:14px}button:disabled{opacity:.45;cursor:not-allowed}.download-button{border-radius:12px;padding:15px;background:linear-gradient(100deg,#16a34a,#0d9488);font-weight:850;box-shadow:0 8px 22px #0004}.download-button[hidden]{display:none!important}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.preview{background:#080910;border-radius:16px;min-height:280px;display:grid;place-items:center;overflow:hidden}.preview video{max-height:520px;max-width:100%;object-fit:contain}.empty{text-align:center;color:var(--muted);padding:35px}.clips{display:grid;gap:8px;margin-top:12px}.clip{display:flex;align-items:center;gap:10px;background:#202233;border-radius:10px;padding:8px;font-size:13px}.clip video{width:54px;height:62px;object-fit:cover;border-radius:7px}.clip span{overflow-wrap:anywhere;flex:1}.clip button{width:auto;min-width:64px;margin:0;padding:8px 10px;background:#492a39;border:1px solid #8c4b65;font-size:12px}.status{font-size:12px;color:#c4b5fd;margin-top:10px;min-height:18px}
 @media(min-width:760px){main{grid-template-columns:1.05fr .95fr}.wide{grid-column:1/-1}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
@@ -39,7 +39,13 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
  <div class="row"><button id="previewMusicTrim" type="button" style="margin-top:8px">▶ Preview selected part</button><button id="resetMusicTrim" type="button" style="margin-top:8px;background:#29243b;border:1px solid #65568c">Reset trim</button></div>
  <p class="small" id="musicTrimInfo">Set the start and end points in seconds.</p>
 </div>
-<button id="availableAudioButton" type="button" style="display:none;background:#29243b;border:1px solid #65568c">♫ Browse available audio</button><div id="availableAudioList" style="display:none;max-height:280px;overflow:auto;margin-top:10px;border:1px solid #38364e;border-radius:12px;padding:8px"></div><div class="row"><div class="status" id="musicStatus">No music added.</div><button type="button" id="removeMusic" style="display:none;max-width:130px;background:#38232e;border:1px solid #85465e">Remove music</button></div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Video conversion runs on this device. Music selection is saved on this device for next time. Local highlight scan scores motion and visual detail to choose more active moments; this is a lightweight on-device heuristic, not semantic AI understanding. Export output is WebM; MP4 export is not included yet.</p></section>
+<button id="availableAudioButton" type="button" style="display:none;background:#29243b;border:1px solid #65568c">♫ Browse available audio</button><div id="availableAudioList" style="display:none;max-height:280px;overflow:auto;margin-top:10px;border:1px solid #38364e;border-radius:12px;padding:8px"></div><div class="row"><div class="status" id="musicStatus">No music added.</div><button type="button" id="removeMusic" style="display:none;max-width:130px;background:#38232e;border:1px solid #85465e">Remove music</button></div><button id="renderReel" type="button" disabled>Create video</button><div id="creationProgress" style="display:block;margin-top:12px;padding:13px;border:1px solid var(--line);border-radius:13px;background:#202233">
+ <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><strong id="stageTitle" style="font-size:14px">Stage 1 of 3 · Add videos</strong><span id="stagePercent" class="small">0%</span></div>
+ <div style="height:9px;background:#10111b;border-radius:20px;overflow:hidden;margin:10px 0"><div id="stageBar" style="height:100%;width:0%;background:linear-gradient(90deg,#8b5cf6,#db6ab2);border-radius:20px;transition:width .25s"></div></div>
+ <div class="small" id="stageDetail">Upload your video clips, then tap Create video.</div>
+</div>
+<div class="status" id="renderStatus">Pehle apne video clips add karein.</div>
+<a id="downloadReel" hidden class="download-button" style="display:block;text-align:center;text-decoration:none;color:white;margin-top:12px" download="akshat-reel.webm">⬇ Download your reel</a><p class="small">Video conversion runs on this device. Music selection is saved on this device for next time. Local highlight scan scores motion and visual detail to choose more active moments; this is a lightweight on-device heuristic, not semantic AI understanding. Export output is WebM; MP4 export is not included yet.</p></section>
 </main>
 <script>
 let deferredInstallPrompt=null;let renderVideoElement=null;
@@ -94,7 +100,20 @@ availableAudioButton.addEventListener('click',()=>{
 removeMusic.addEventListener('click',async()=>{if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=null;musicPreview.pause();musicPreview.removeAttribute('src');musicPreview.style.display='none';musicTrimPanel.style.display='none';musicFile.value='';removeMusic.style.display='none';musicStatus.textContent='Music removed.';try{await clearStoredMusic();}catch(_){}});
 readStoredMusic().then(saved=>{if(saved&&saved.blob)applyMusic(saved.blob,saved.name||'Saved music');}).catch(()=>{});
 
-const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),clearClips=document.getElementById('clearClips');let urls=[],selectedFiles=[];let ffmpegInstance=null,ffmpegLoadPromise=null,ffmpegWorkerBlobUrl=null,ffmpegAssetBlobUrls=[];
+const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;
+const stageTitle=document.getElementById('stageTitle'),stageDetail=document.getElementById('stageDetail'),stagePercent=document.getElementById('stagePercent'),stageBar=document.getElementById('stageBar');
+function updateCreationStage(message){
+ const msg=String(message||''),lower=msg.toLowerCase();let pct=0,title='Stage 1 of 3 · Add videos',detail='Upload your video clips, then tap Create video.';
+ if(selectedFiles.length){pct=8;title='Stage 1 of 3 · Videos added';detail=selectedFiles.length+' clip(s) ready. Tap Create video to begin.';}
+ if(lower.includes('preparing')||lower.includes('opening')||lower.includes('downloading')||lower.includes('loading')){pct=14;title='Stage 2 of 3 · Preparing';detail=msg;}
+ if(lower.includes('selecting highlight')){const m=msg.match(/(\\d+) of (\\d+)/);pct=m?Math.min(88,18+70*(Number(m[1])-1)/Math.max(1,Number(m[2]))):28;title='Stage 2 of 3 · Creating your reel';detail=msg;}
+ const pm=msg.match(/(\\d+(?:\\.\\d+)?)%/);if(pm){pct=Math.max(pct,Math.min(98,Number(pm[1])));title='Stage 2 of 3 · Creating your reel';detail=msg;}
+ if(lower.includes('export complete')){pct=100;title='Stage 3 of 3 · Ready to download';detail='Your reel has been created successfully. Tap the green download button below.';}
+ if(lower.includes('export failed')||lower.includes('not supported')){title='Creation needs attention';detail=msg;}
+ stageTitle.textContent=title;stageDetail.textContent=detail;stagePercent.textContent=Math.round(pct)+'%';stageBar.style.width=pct+'%';
+}
+new MutationObserver(()=>updateCreationStage(renderStatus.textContent)).observe(renderStatus,{childList:true,characterData:true,subtree:true});
+const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),clearClips=document.getElementById('clearClips');let urls=[],selectedFiles=[];let ffmpegInstance=null,ffmpegLoadPromise=null,ffmpegWorkerBlobUrl=null,ffmpegAssetBlobUrls=[];
 function refreshClipUI(){
  clips.replaceChildren();
  selectedFiles.forEach((file,index)=>{
@@ -115,11 +134,11 @@ function refreshClipUI(){
   seek.oninput=()=>{if(Number.isFinite(pv.duration))pv.currentTime=Math.min(pv.duration,Number(seek.value)/10);};
   document.getElementById('previewBack').onclick=()=>{pv.currentTime=Math.max(0,pv.currentTime-10);};
   document.getElementById('previewForward').onclick=()=>{if(Number.isFinite(pv.duration))pv.currentTime=Math.min(pv.duration,pv.currentTime+10);};
-  addMore.style.display='block';clearClips.style.display='block';status.textContent=selectedFiles.length+' video clip(s) added.';
+  addMore.style.display='block';clearClips.style.display='block';status.textContent=selectedFiles.length+' video clip(s) added.';updateCreationStage('Videos added');
  }else{
   preview.innerHTML='<div class="empty">Your selected video clips will appear here.</div>';
   document.getElementById('previewControls').style.display='none';
-  addMore.style.display='none';clearClips.style.display='none';status.textContent='No clips selected yet. You can add more videos anytime.';
+  addMore.style.display='none';clearClips.style.display='none';status.textContent='No clips selected yet. You can add more videos anytime.';updateCreationStage('No clips');
  }
  renderButton.disabled=selectedFiles.length===0;
 }
@@ -424,7 +443,7 @@ async function renderWebM(){
   if(renderedUrl)URL.revokeObjectURL(renderedUrl);
   renderedUrl=URL.createObjectURL(blob);
   downloadReel.href=renderedUrl;downloadReel.hidden=false;
-  downloadReel.textContent='Download your reel ('+(blob.size/1048576).toFixed(1)+' MB)';
+  downloadReel.textContent='⬇ Download your reel ('+(blob.size/1048576).toFixed(1)+' MB)';downloadReel.hidden=false;
   renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · WebM. '+(musicUrl?'Saved background music is mixed into the export.':'No background music selected.');
  }catch(error){
   if(activeClipAudioSource){try{activeClipAudioSource.disconnect();}catch(_){}activeClipAudioSource=null;}
