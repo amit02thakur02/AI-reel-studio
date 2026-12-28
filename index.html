@@ -29,7 +29,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <section class="card wide"><h2>03 · Add music & create video</h2><p>Add your clips, optionally add music, then create and download your video.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio><div class="status" id="musicStatus">No music added.</div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Output is WebM. Uploaded music is mixed into the export. AI effects and MP4 export are not included yet.</p></section>
 </main>
 <script>
-let deferredInstallPrompt=null;
+let deferredInstallPrompt=null;let renderVideoElement=null;
 const installButton=document.getElementById('installApp'),installStatus=document.getElementById('installStatus');
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstallPrompt=event;installButton.style.display='block';installStatus.textContent='Install this app on your phone.';});
 installButton.addEventListener('click',async()=>{if(!deferredInstallPrompt){installStatus.textContent='Chrome menu ⋮ खोलें और “Install app” या “Add to Home screen” चुनें.';return;}deferredInstallPrompt.prompt();const choice=await deferredInstallPrompt.userChoice;installStatus.textContent=choice.outcome==='accepted'?'Install request accepted.':'Install cancelled.';deferredInstallPrompt=null;installButton.style.display='none';});
@@ -54,7 +54,7 @@ async function renderWebM(){
  canvas.height=ratio==='4:5'?900:ratio==='16:9'?720:1280;
  const ctx=canvas.getContext('2d');
  if(!ctx)throw new Error('Could not create the video canvas.');
- const video=document.createElement('video');
+ const video=renderVideoElement||(renderVideoElement=document.createElement('video'));
  video.muted=false;video.defaultMuted=false;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
  const stream=canvas.captureStream(30);
  const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
