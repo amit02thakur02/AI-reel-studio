@@ -98,7 +98,9 @@ async function loadFFmpegEngine(){
   const FFmpegClass=window.FFmpegWASM.FFmpeg;
   const engine=new FFmpegClass();
   const workerChunk='https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js';
-  ffmpegWorkerBlobUrl=URL.createObjectURL(new Blob(['importScripts("'+workerChunk+'");'],{type:'text/javascript'}));
+  const workerResponse=await fetch(workerChunk);
+  if(!workerResponse.ok)throw new Error('Could not download the video worker ('+workerResponse.status+').');
+  ffmpegWorkerBlobUrl=URL.createObjectURL(new Blob([await workerResponse.arrayBuffer()],{type:'text/javascript'}));
   const coreBase='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
   const fetchAsBlobURL=async(url,type)=>{
    const response=await fetch(url);
@@ -166,7 +168,7 @@ async function renderWebM(){
   renderStatus.textContent='This browser cannot create WebM files. Please use the latest Google Chrome.';
   renderButton.disabled=false;return;
  }
- let recorder=null,stopped=null,rendered=0,exportUrls=[];
+ let recorder=null,stopped=null,rendered=0,exportUrls=[],activeClipAudioSource=null;
  const chunks=[];
  let activeClipName='selected video';
  const decodeError=()=>{
@@ -209,7 +211,7 @@ async function renderWebM(){
    activeClipName=selectedFiles[i].name;
    renderStatus.textContent='Checking '+activeClipName+' ('+(i+1)+' of '+selectedFiles.length+')…';
    video=document.createElement('video');video.muted=false;video.defaultMuted=false;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
-   const clipAudioSource=audioContext.createMediaElementSource(video);clipAudioSource.connect(mixedAudio);
+   const clipAudioSource=audioContext.createMediaElementSource(video);activeClipAudioSource=clipAudioSource;clipAudioSource.connect(mixedAudio);
    video.src=exportUrls[i];video.load();
    await waitForReadyState(1,'loadedmetadata');
    if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error('Clip '+(i+1)+' has an unsupported or unreadable duration.');
@@ -245,7 +247,7 @@ async function renderWebM(){
     frameId=requestAnimationFrame(tick);
    });
    rendered+=segment;
-   video.pause();clipAudioSource.disconnect();video.removeAttribute('src');video.load();
+   video.pause();clipAudioSource.disconnect();activeClipAudioSource=null;video.removeAttribute('src');video.load();
   }
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
   await stopped;
@@ -258,6 +260,7 @@ async function renderWebM(){
   downloadReel.textContent='Download your reel ('+(blob.size/1048576).toFixed(1)+' MB)';
   renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · WebM. '+(musicUrl?'Saved background music is mixed into the export.':'No background music selected.');
  }catch(error){
+  if(activeClipAudioSource){try{activeClipAudioSource.disconnect();}catch(_){}activeClipAudioSource=null;}
   if(recorder&&recorder.state!=='inactive'){try{recorder.stop();}catch(_){}}
   renderStatus.textContent='Export failed: '+(error&&error.message?error.message:'Unexpected browser error. Please try again.');
  }finally{
