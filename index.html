@@ -224,19 +224,19 @@ async function loadFFmpegEngine(){
   ];
   let lastError=null;
   for(const workerUrl of workerUrls){
-   let workerBlobUrl=null;
+   let workerBlobUrl=null,workerKept=false;
    try{
-    const workerResponse=await fetch(workerUrl,{cache:'force-cache'});
+    const workerResponse=await fetch(workerUrl,{cache:'no-cache'});
     if(!workerResponse.ok)throw new Error('Worker download failed ('+workerResponse.status+').');
     workerBlobUrl=URL.createObjectURL(new Blob([await workerResponse.arrayBuffer()],{type:'text/javascript'}));
     for(const coreBase of coreBases){
-     let coreBlobUrl=null,wasmBlobUrl=null;
+     let coreBlobUrl=null,wasmBlobUrl=null,assetsKept=false;
      const engine=new FFmpegClass();
      try{
       renderStatus.textContent='Preparing secure video converter…';
       const [coreResponse,wasmResponse]=await Promise.all([
-       fetch(coreBase+'/ffmpeg-core.js',{cache:'force-cache'}),
-       fetch(coreBase+'/ffmpeg-core.wasm',{cache:'force-cache'})
+       fetch(coreBase+'/ffmpeg-core.js',{cache:'no-cache'}),
+       fetch(coreBase+'/ffmpeg-core.wasm',{cache:'no-cache'})
       ]);
       if(!coreResponse.ok||!wasmResponse.ok)throw new Error('Converter files could not be downloaded from '+new URL(coreBase).host+'.');
       const coreType=coreResponse.headers.get('content-type')||'';
@@ -248,19 +248,20 @@ async function loadFFmpegEngine(){
       engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
       ffmpegInstance=engine;
       ffmpegWorkerBlobUrl=workerBlobUrl;
+      ffmpegAssetBlobUrls.push(coreBlobUrl,wasmBlobUrl);
+      assetsKept=true;workerKept=true;
       return engine;
      }catch(error){
       lastError=error;
       try{engine.terminate();}catch(_){}
      }finally{
-      if(coreBlobUrl)URL.revokeObjectURL(coreBlobUrl);
-      if(wasmBlobUrl)URL.revokeObjectURL(wasmBlobUrl);
+      if(!assetsKept){if(coreBlobUrl)URL.revokeObjectURL(coreBlobUrl);if(wasmBlobUrl)URL.revokeObjectURL(wasmBlobUrl);}
      }
     }
    }catch(error){lastError=error;}
-   finally{if(workerBlobUrl)URL.revokeObjectURL(workerBlobUrl);}
+   finally{if(workerBlobUrl&&!workerKept)URL.revokeObjectURL(workerBlobUrl);}
   }
-  throw new Error('Video converter could not start on this browser. '+(lastError&&lastError.message?lastError.message:'Unknown worker/core import error')+'. Try opening the app in Chrome and keep it in the foreground.');
+  throw new Error('Video converter could not start on this browser. '+(lastError&&lastError.message?lastError.message:'Unknown worker/core import error')+'. If this repeats, use Chrome and keep the app in the foreground.');
  })().catch(error=>{ffmpegLoadPromise=null;throw error;});
  return ffmpegLoadPromise;
 }
