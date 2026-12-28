@@ -375,15 +375,14 @@ async function renderWebM(){
    renderStatus.textContent='Checking clip '+(i+1)+' of '+selectedFiles.length+'…';
    compatible.push(await canBrowserDecode(selectedFiles[i]));
   }
-  if(compatible.every(Boolean)){
-   exportUrls=selectedFiles.map(file=>URL.createObjectURL(file));
-  }else{
-   currentStage='converting unsupported clips to MP4 (H.264/AAC)';
-   renderStatus.textContent='Preparing converter for clips this phone cannot decode…';
-   const converted=await convertClipsForBrowser();
-   if(converted.length!==selectedFiles.length)throw new Error('Not all clips could be converted. Please retry with fewer/shorter clips.');
-   exportUrls=converted;
-  }
+  // A short browser probe can pass on the first frame even when later frames
+  // use an unsupported codec/profile. Normalize every source to H.264/AAC
+  // before montage rendering so a clip cannot fail halfway through a scene.
+  currentStage='converting clips to compatible MP4 (H.264/AAC)';
+  renderStatus.textContent='Preparing all clips for reliable export…';
+  const converted=await convertClipsForBrowser();
+  if(converted.length!==selectedFiles.length)throw new Error('Not all clips could be converted. Please retry with fewer/shorter clips.');
+  exportUrls=converted;
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
   if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();audioAnalyser=audioContext.createAnalyser();audioAnalyser.fftSize=256;analyserData=new Uint8Array(audioAnalyser.frequencyBinCount);if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioAnalyser);audioAnalyser.connect(mixedAudio);audioAnalyser.connect(audioContext.destination);}}
