@@ -26,7 +26,8 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <h2>02 · Reel preview</h2><div class="preview" id="preview"><div class="empty">Your first selected clip will appear here.</div></div>
 <div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="60 seconds" selected>60 seconds · Default</option><option value="ai">AI Select · automatic clip balance</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option></select></div></div>
 </section>
-<section class="card wide"><h2>03 · Add music & create video</h2><p>Add, remove or reorder your clips, keep your music saved on this device, then create a 60-second reel.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio><div class="row"><div class="status" id="musicStatus">No music added.</div><button type="button" id="removeMusic" style="display:none;max-width:130px;background:#38232e;border:1px solid #85465e">Remove music</button></div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Video conversion runs on this device. Music selection is saved on this device for next time. AI Select balances selected clips automatically; it does not use a cloud AI model. Export output is WebM; MP4 export is not included yet.</p></section>
+<section class="card wide"><h2>03 · Add music & create video</h2><p>Add, remove or reorder your clips, keep your music saved on this device, then create a 60-second reel.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio>
+<button id="availableAudioButton" type="button" style="display:none;background:#29243b;border:1px solid #65568c">♫ Browse available audio</button><div id="availableAudioList" style="display:none;max-height:280px;overflow:auto;margin-top:10px;border:1px solid #38364e;border-radius:12px;padding:8px"></div><div class="row"><div class="status" id="musicStatus">No music added.</div><button type="button" id="removeMusic" style="display:none;max-width:130px;background:#38232e;border:1px solid #85465e">Remove music</button></div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Video conversion runs on this device. Music selection is saved on this device for next time. AI Select balances selected clips automatically; it does not use a cloud AI model. Export output is WebM; MP4 export is not included yet.</p></section>
 </main>
 <script>
 let deferredInstallPrompt=null;let renderVideoElement=null;
@@ -44,6 +45,33 @@ async function readStoredMusic(){const db=await openMusicDB();return new Promise
 async function clearStoredMusic(){const db=await openMusicDB();return new Promise((resolve,reject)=>{const tx=db.transaction(MUSIC_STORE,'readwrite');tx.objectStore(MUSIC_STORE).delete('selectedMusic');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});}
 function applyMusic(blob,name){if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(blob);musicPreview.src=musicUrl;musicPreview.style.display='block';musicStatus.textContent='Music ready: '+name+' · saved on this device.';removeMusic.style.display='block';}
 musicFile.addEventListener('change',async()=>{const f=musicFile.files[0];if(!f)return;applyMusic(f,f.name);try{await storeMusic(f);}catch(e){musicStatus.textContent='Music selected for this session. Device save was unavailable.';}});
+const availableAudioButton=document.getElementById('availableAudioButton'),availableAudioList=document.getElementById('availableAudioList');
+if(window.AndroidAudio){availableAudioButton.style.display='block';}
+function formatTrackTime(ms){const sec=Math.floor((Number(ms)||0)/1000);return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+availableAudioButton.addEventListener('click',()=>{
+ if(!window.AndroidAudio)return;
+ if(!AndroidAudio.hasPermission()){AndroidAudio.requestPermission();musicStatus.textContent='Allow audio access, then tap Browse available audio again.';return;}
+ try{
+  const tracks=JSON.parse(AndroidAudio.listAudioTracks()||'[]');availableAudioList.replaceChildren();availableAudioList.style.display='block';
+  if(!tracks.length){availableAudioList.textContent='No music tracks found on this device.';return;}
+  tracks.forEach(track=>{
+   const row=document.createElement('button');row.type='button';row.style.cssText='display:flex;justify-content:space-between;gap:8px;text-align:left;margin:4px 0;padding:10px;background:#24263a;border:1px solid #41445d;font-weight:600';
+   const label=document.createElement('span');label.textContent=(track.title||'Unknown track')+' · '+(track.artist||'Unknown artist');label.style.cssText='overflow-wrap:anywhere;flex:1';
+   const duration=document.createElement('small');duration.textContent=formatTrackTime(track.duration);row.append(label,duration);
+   row.addEventListener('click',()=>{
+    try{
+     musicStatus.textContent='Loading '+(track.title||'selected song')+'…';
+     const encoded=AndroidAudio.readAudioBase64(track.uri);if(!encoded)throw new Error('Could not read this audio file.');
+     const binary=atob(encoded),parts=[];for(let offset=0;offset<binary.length;offset+=32768){const slice=binary.slice(offset,offset+32768),bytes=new Uint8Array(slice.length);for(let i=0;i<slice.length;i++)bytes[i]=slice.charCodeAt(i);parts.push(bytes);}
+     const blob=new Blob(parts,{type:track.mime||'audio/mpeg'});applyMusic(blob,track.title||'Selected audio');
+     storeMusic(new File([blob],(track.title||'music')+'.audio',{type:blob.type})).then(()=>{musicStatus.textContent='Music ready: '+(track.title||'Selected audio')+' · saved on this device.';}).catch(()=>{});
+     availableAudioList.style.display='none';
+    }catch(error){musicStatus.textContent=error.message||'Could not load this audio.';}
+   });availableAudioList.append(row);
+  });
+ }catch(error){musicStatus.textContent='Could not read the device audio library.';}
+});
+
 removeMusic.addEventListener('click',async()=>{if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=null;musicPreview.pause();musicPreview.removeAttribute('src');musicPreview.style.display='none';musicFile.value='';removeMusic.style.display='none';musicStatus.textContent='Music removed.';try{await clearStoredMusic();}catch(_){}});
 readStoredMusic().then(saved=>{if(saved&&saved.blob)applyMusic(saved.blob,saved.name||'Saved music');}).catch(()=>{});
 
