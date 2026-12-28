@@ -164,7 +164,7 @@ async function convertClipsForBrowser(){
   try{
    const bytes=new Uint8Array(await file.arrayBuffer());
    await engine.writeFile(inputName,bytes);
-   const exitCode=await engine.exec(['-hide_banner','-i',inputName,'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','ultrafast','-crf','26','-pix_fmt','yuv420p','-threads','1','-c:a','aac','-b:a','128k','-movflags','+faststart',outputName]);
+   const exitCode=await engine.exec(['-hide_banner','-i',inputName,'-map','0:v:0','-map','0:a:0?','-vf',"scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",'-c:v','libx264','-preset','ultrafast','-crf','27','-pix_fmt','yuv420p','-threads','1','-c:a','aac','-b:a','128k','-movflags','+faststart',outputName]);
    if(exitCode!==0)throw new Error('This file uses a codec or container the converter cannot read.');
    const data=await engine.readFile(outputName);
    if(!data||!data.length)throw new Error('The converter returned an empty video.');
@@ -201,7 +201,7 @@ async function renderWebM(){
   renderStatus.textContent='This browser cannot create WebM files. Please use the latest Google Chrome.';
   renderButton.disabled=false;return;
  }
- let recorder=null,stopped=null,rendered=0,exportUrls=[],activeClipAudioSource=null;
+ let recorder=null,stopped=null,rendered=0,exportUrls=[],activeClipAudioSource=null,currentStage='starting export';
  const chunks=[];
  let activeClipName='selected video';
  const decodeError=()=>{
@@ -224,6 +224,7 @@ async function renderWebM(){
  try{
   // Normalize every selected source into browser-decodable H.264/AAC MP4 before playback.
   // Previously this converter existed but was never invoked, leaving exportUrls empty.
+  currentStage='converting selected clips to phone-friendly 720p MP4';
   renderStatus.textContent='Converting selected clips for reliable playback…';
   exportUrls=await convertClipsForBrowser();
   if(exportUrls.length!==selectedFiles.length)throw new Error('Not all selected clips could be prepared. Please retry.');
@@ -234,7 +235,8 @@ async function renderWebM(){
   if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}
   if(musicUrl){musicPreview.loop=true;musicPreview.currentTime=0;}
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
-  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4000000});
+  currentStage='starting browser video recorder';
+  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});
   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
@@ -247,6 +249,7 @@ async function renderWebM(){
   if(musicUrl){try{await musicPreview.play();}catch(e){throw new Error('Could not start the selected music. Tap Create video again and check the audio file.');}}
   for(let i=0;i<selectedFiles.length&&rendered<target;i++){
    activeClipName=selectedFiles[i].name;
+   currentStage='decoding and rendering '+activeClipName;
    renderStatus.textContent='Checking '+activeClipName+' ('+(i+1)+' of '+selectedFiles.length+')…';
    video=document.createElement('video');video.muted=false;video.defaultMuted=false;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
    const clipAudioSource=audioContext.createMediaElementSource(video);activeClipAudioSource=clipAudioSource;clipAudioSource.connect(mixedAudio);
@@ -320,7 +323,8 @@ async function renderWebM(){
  }catch(error){
   if(activeClipAudioSource){try{activeClipAudioSource.disconnect();}catch(_){}activeClipAudioSource=null;}
   if(recorder&&recorder.state!=='inactive'){try{recorder.stop();}catch(_){}}
-  renderStatus.textContent='Export failed: '+(error&&error.message?error.message:'Unexpected browser error. Please try again.');
+  const detail=error&&error.message?error.message:(error&&error.name?error.name+': no browser error message':String(error||'Unknown browser exception'));
+  renderStatus.textContent='Export failed during '+currentStage+': '+detail+'. Try fewer/shorter clips and keep the app in the foreground.';
  }finally{
   if(video){video.pause();video.removeAttribute('src');video.load();}
   if(musicPreview)musicPreview.pause();
