@@ -111,7 +111,7 @@ async function renderWebM(){
    const segment=Math.min(video.duration,perClip,target-rendered);
    if(segment<=0)continue;
    video.currentTime=0;
-   if(video.readyState<2)await waitFor('loadeddata');
+   await waitForReadyState(2,'loadeddata');
    try{await video.play();}catch(e){throw new Error('Playback was blocked for clip '+(i+1)+'. Reopen the app in Chrome and try again.');}
    // Draw the decoded first frame before starting the timed frame loop.
    const drawFrame=()=>{
