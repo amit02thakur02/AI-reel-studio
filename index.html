@@ -25,6 +25,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <section class="card">
 <h2>02 · Reel preview</h2><div class="preview" id="preview"><div class="empty">Your first selected clip will appear here.</div></div>
 <div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="60 seconds" selected>60 seconds · Default</option><option value="ai">AI Select · automatic clip balance</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option></select></div></div>
+<div style="margin-top:12px"><label class="small" for="reelStyle">Video style</label><select id="reelStyle"><option value="natural">Natural · Original colours</option><option value="cinematic">Cinematic · Film look</option><option value="emotional">Emotional · Soft & warm</option><option value="birthday">Birthday celebration · Festive glow</option><option value="vintage">Vintage · Retro look</option></select><p class="small" id="styleDescription">Keep the original look of your clips.</p></div>
 </section>
 <section class="card wide"><h2>03 · Add music & create video</h2><p>Add, remove or reorder your clips, keep your music saved on this device, then create a 60-second reel.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio>
 <button id="availableAudioButton" type="button" style="display:none;background:#29243b;border:1px solid #65568c">♫ Browse available audio</button><div id="availableAudioList" style="display:none;max-height:280px;overflow:auto;margin-top:10px;border:1px solid #38364e;border-radius:12px;padding:8px"></div><div class="row"><div class="status" id="musicStatus">No music added.</div><button type="button" id="removeMusic" style="display:none;max-width:130px;background:#38232e;border:1px solid #85465e">Remove music</button></div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Video conversion runs on this device. Music selection is saved on this device for next time. AI Select balances selected clips automatically; it does not use a cloud AI model. Export output is WebM; MP4 export is not included yet.</p></section>
@@ -109,6 +110,10 @@ input.addEventListener('change',()=>{
  refreshClipUI();input.value='';
 });
 document.getElementById('ratio').addEventListener('change',e=>{const v=preview.querySelector('video');if(!v)return;v.style.aspectRatio=e.target.value==='9:16'?'9 / 16':e.target.value==='4:5'?'4 / 5':'16 / 9';v.style.width=e.target.value==='16:9'?'100%':'auto';v.style.height='auto';v.style.maxHeight='520px'});
+const reelStyle=document.getElementById('reelStyle'),styleDescription=document.getElementById('styleDescription');
+const styleNotes={natural:'Original colours and a clean, simple finish.',cinematic:'Film-like contrast, subtle colour grade and widescreen bars.',emotional:'Soft warm tones and a gentle vignette for family memories.',birthday:'Bright festive colours with animated confetti particles.',vintage:'Retro sepia tones and a classic vignette.'};
+reelStyle.addEventListener('change',()=>{styleDescription.textContent=styleNotes[reelStyle.value]||'';});
+
 async function loadFFmpegEngine(){
  if(ffmpegInstance)return ffmpegInstance;
  if(ffmpegLoadPromise)return ffmpegLoadPromise;
@@ -260,8 +265,28 @@ async function renderWebM(){
     if(!vw||!vh)throw new Error('The video has no readable picture frames.');
     const scale=Math.max(canvas.width/vw,canvas.height/vh);
     const dw=vw*scale,dh=vh*scale;
+    const style=document.getElementById('reelStyle').value;
+    ctx.save();
     ctx.fillStyle='#080910';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const filters={natural:'none',cinematic:'contrast(1.18) saturate(0.82) brightness(0.94)',emotional:'saturate(0.82) sepia(0.12) brightness(1.06)',birthday:'saturate(1.28) contrast(1.08) brightness(1.04)',vintage:'sepia(0.32) contrast(0.92) saturate(0.78)'};
+    ctx.filter=filters[style]||'none';
     ctx.drawImage(video,(canvas.width-dw)/2,(canvas.height-dh)/2,dw,dh);
+    ctx.filter='none';
+    if(style==='cinematic'){
+      const bar=Math.round(canvas.height*0.075);ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,canvas.width,bar);ctx.fillRect(0,canvas.height-bar,canvas.width,bar);
+      const glow=ctx.createLinearGradient(0,0,canvas.width,canvas.height);glow.addColorStop(0,'rgba(25,65,100,.12)');glow.addColorStop(1,'rgba(230,145,90,.12)');ctx.fillStyle=glow;ctx.fillRect(0,0,canvas.width,canvas.height);
+    }else if(style==='emotional'){
+      const warm=ctx.createLinearGradient(0,0,0,canvas.height);warm.addColorStop(0,'rgba(255,205,160,.10)');warm.addColorStop(1,'rgba(130,65,90,.13)');ctx.fillStyle=warm;ctx.fillRect(0,0,canvas.width,canvas.height);
+      const vignette=ctx.createRadialGradient(canvas.width/2,canvas.height/2,canvas.height*.18,canvas.width/2,canvas.height/2,canvas.height*.75);vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(30,8,22,.35)');ctx.fillStyle=vignette;ctx.fillRect(0,0,canvas.width,canvas.height);
+    }else if(style==='birthday'){
+      const t=video.currentTime||0;
+      for(let n=0;n<34;n++){const x=((n*83+Math.floor(t*38)*(n%3+1))%(canvas.width+40))-20;const y=(n*137+Math.floor(t*24)*(n%4+1))%(canvas.height+20)-10;ctx.fillStyle=['rgba(255,215,100,.85)','rgba(255,125,190,.8)','rgba(120,220,255,.8)','rgba(190,150,255,.8)'][n%4];ctx.beginPath();ctx.arc(x,y,3+(n%3),0,Math.PI*2);ctx.fill();}
+      const shade=ctx.createLinearGradient(0,0,0,canvas.height);shade.addColorStop(0,'rgba(45,12,65,.18)');shade.addColorStop(1,'rgba(255,80,150,.18)');ctx.fillStyle=shade;ctx.fillRect(0,0,canvas.width,canvas.height);
+    }else if(style==='vintage'){
+      ctx.fillStyle='rgba(160,105,45,.10)';ctx.fillRect(0,0,canvas.width,canvas.height);
+      const vignette=ctx.createRadialGradient(canvas.width/2,canvas.height/2,canvas.height*.12,canvas.width/2,canvas.height/2,canvas.height*.78);vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(20,12,5,.4)');ctx.fillStyle=vignette;ctx.fillRect(0,0,canvas.width,canvas.height);
+    }
+    ctx.restore();
    };
    drawFrame();
    const clipStart=video.currentTime;
