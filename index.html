@@ -14,7 +14,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 @media(min-width:760px){main{grid-template-columns:1.05fr .95fr}.wide{grid-column:1/-1}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body>
-<header><div class="brand">AKSHAT <b>CREATIVE LAB</b></div><button id="installApp" type="button" style="display:none;max-width:220px;margin-top:12px">＋ Install App</button><div class="status" id="installStatus" aria-live="polite"></div><h1>AI Reel Studio <span style="color:#d8b4fe">by Akshat</span></h1><p>Turn your clips into a polished vertical reel. Your selected videos stay on this device in this prototype.</p></header>
+<header><div class="brand">AKSHAT <b>CREATIVE LAB</b></div><button id="installApp" type="button" style="display:none;max-width:220px;margin-top:12px">＋ Install App</button><div class="status" id="installStatus" aria-live="polite"></div><h1>AI Reel Studio <span style="color:#d8b4fe">by Akshat</span></h1><p>Turn videos of any length into a short polished reel. Long videos are automatically trimmed to fit the selected reel length; your videos stay on this device.</p></header>
 <main>
 <section class="card">
 <h2>01 · Add your clips</h2>
@@ -27,8 +27,8 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="60 seconds" selected>60 seconds · Default</option><option value="ai">AI Select · automatic clip balance</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option></select></div></div>
 <div style="margin-top:12px"><label class="small" for="reelStyle">Video style</label><select id="reelStyle"><option value="natural">Natural · Original colours</option><option value="cinematic">Cinematic · Film look</option><option value="emotional">Emotional · Soft & warm</option><option value="birthday">Birthday celebration · Festive glow</option><option value="vintage">Vintage · Retro look</option></select><p class="small" id="styleDescription">Keep the original look of your clips.</p></div>
 </section>
-<section class="card wide"><h2>03 · Add music & create video</h2><p>Add, remove or reorder your clips, keep your music saved on this device, then create a 60-second reel.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio>
-<button id="availableAudioButton" type="button" style="display:none;background:#29243b;border:1px solid #65568c">♫ Browse available audio</button><div id="availableAudioList" style="display:none;max-height:280px;overflow:auto;margin-top:10px;border:1px solid #38364e;border-radius:12px;padding:8px"></div><div class="row"><div class="status" id="musicStatus">No music added.</div><button type="button" id="removeMusic" style="display:none;max-width:130px;background:#38232e;border:1px solid #85465e">Remove music</button></div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Video conversion runs on this device. Music selection is saved on this device for next time. AI Select balances selected clips automatically; it does not use a cloud AI model. Export output is WebM; MP4 export is not included yet.</p></section>
+<section class="card wide"><h2>03 · Add music & create video</h2><p>Add long or short videos. The app automatically trims each video to fit your selected 15, 30 or 60-second reel length, then mixes your clips and music.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio>
+<button id="availableAudioButton" type="button" style="display:none;background:#29243b;border:1px solid #65568c">♫ Browse available audio</button><div id="availableAudioList" style="display:none;max-height:280px;overflow:auto;margin-top:10px;border:1px solid #38364e;border-radius:12px;padding:8px"></div><div class="row"><div class="status" id="musicStatus">No music added.</div><button type="button" id="removeMusic" style="display:none;max-width:130px;background:#38232e;border:1px solid #85465e">Remove music</button></div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Video conversion runs on this device. Music selection is saved on this device for next time. AI Select balances selected clips automatically; long videos are trimmed to short excerpts (center section by default). It does not use a cloud AI model. Export output is WebM; MP4 export is not included yet.</p></section>
 </main>
 <script>
 let deferredInstallPrompt=null;let renderVideoElement=null;
@@ -262,9 +262,22 @@ async function renderWebM(){
    if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error('Clip '+(i+1)+' has an unsupported or unreadable duration.');
    const segment=Math.min(video.duration,perClip,target-rendered);
    if(segment<=0)continue;
+   // Automatically trim long source videos to their allotted short-reel segment.
+   // Pick a centered excerpt so a long recording is not limited to its opening seconds.
+   const trimStart=Math.max(0,(video.duration-segment)/2);
+   if(trimStart>0.5){
+    await new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>{cleanup();reject(new Error('Could not seek to the selected short section of "'+activeClipName+'". Try a shorter MP4 clip.'));},15000);
+     const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',onSeeked);video.removeEventListener('error',onError);};
+     const onSeeked=()=>{cleanup();resolve();};
+     const onError=()=>{cleanup();reject(decodeError());};
+     video.addEventListener('seeked',onSeeked,{once:true});
+     video.addEventListener('error',onError,{once:true});
+     video.currentTime=trimStart;
+    });
+   }
    // On some Android devices loadeddata is delayed or suppressed until playback
-   // is requested. Waiting for it before play() causes a false 45-second timeout.
-   // Start playback after metadata, then wait for an actual decoded video frame.
+   // is requested. Start playback, then wait for an actual decoded video frame.
    try{await video.play();}catch(e){
     if(video.error)throw decodeError();
     throw new Error('Phone could not start playback for "'+activeClipName+'". Try a standard MP4 (H.264/AAC) clip.');
