@@ -248,76 +248,75 @@ async function renderWebM(){
   });
   const durationChoice=document.getElementById('duration').value;
   const target=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:60;
-  const perClip=target/selectedFiles.length;
-  recorder.start(1000);
-  if(musicUrl){try{await musicPreview.play();}catch(e){throw new Error('Could not start the selected music. Tap Create video again and check the audio file.');}}
-  for(let i=0;i<selectedFiles.length&&rendered<target;i++){
-   activeClipName=selectedFiles[i].name;
-   currentStage='decoding and rendering '+activeClipName;
-   renderStatus.textContent='Checking '+activeClipName+' ('+(i+1)+' of '+selectedFiles.length+')…';
+  // Build a punchy montage: several short excerpts from different positions in every source.
+  // This is timeline sampling, not semantic AI highlight detection.
+  const shotLength=target<=15?1.8:2.4;
+  const shotsPerSource=Math.max(1,Math.ceil((target/selectedFiles.length)/shotLength));
+  const shotPlan=[];
+  for(let sourceIndex=0;sourceIndex<selectedFiles.length;sourceIndex++){
+   const meta=document.createElement('video');meta.preload='metadata';meta.src=exportUrls[sourceIndex];
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{cleanup();reject(new Error('Could not read duration for '+selectedFiles[sourceIndex].name));},15000);
+    const cleanup=()=>{clearTimeout(timer);meta.removeEventListener('loadedmetadata',ready);meta.removeEventListener('error',fail);};
+    const ready=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(new Error('Could not read '+selectedFiles[sourceIndex].name));};
+    meta.addEventListener('loadedmetadata',ready,{once:true});meta.addEventListener('error',fail,{once:true});
+   });
+   const duration=meta.duration;meta.removeAttribute('src');meta.load();
+   if(!Number.isFinite(duration)||duration<=0)continue;
+   for(let j=0;j<shotsPerSource;j++){
+    const outLen=Math.min(shotLength,(target-shotPlan.reduce((n,x)=>n+x.outLen,0))/(selectedFiles.length*shotsPerSource-j));
+    if(outLen<=0)break;
+    const sourceLen=Math.min(duration,outLen*1.16);
+    const usable=Math.max(0,duration-sourceLen);
+    // Evenly spread excerpts through the full source, rather than taking only its opening.
+    const fraction=(j+0.5)/shotsPerSource;
+    const start=usable*fraction;
+    shotPlan.push({sourceIndex,start,sourceLen,outLen});
+   }
+  }
+  if(!shotPlan.length)throw new Error('No usable video segments were found.');
+  const totalOut=shotPlan.reduce((n,x)=>n+x.outLen,0);
+  const scaleTarget=target/totalOut;
+  for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
+   const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
+   activeClipName=selectedFiles[sourceIndex].name;
+   currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
+   renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
    video=document.createElement('video');video.muted=false;video.defaultMuted=false;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
    const clipAudioSource=audioContext.createMediaElementSource(video);activeClipAudioSource=clipAudioSource;clipAudioSource.connect(mixedAudio);
-   video.src=exportUrls[i];video.load();
+   video.src=exportUrls[sourceIndex];video.load();
    await waitForReadyState(1,'loadedmetadata');
-   if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error('Clip '+(i+1)+' has an unsupported or unreadable duration.');
-   const segment=Math.min(video.duration,perClip,target-rendered);
-   if(segment<=0)continue;
-   // Automatically trim long source videos to their allotted short-reel segment.
-   // Pick a centered excerpt so a long recording is not limited to its opening seconds.
-   const trimStart=Math.max(0,(video.duration-segment)/2);
-   if(trimStart>0.5){
-    await new Promise((resolve,reject)=>{
-     const timer=setTimeout(()=>{cleanup();reject(new Error('Could not seek to the selected short section of "'+activeClipName+'". Try a shorter MP4 clip.'));},15000);
-     const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',onSeeked);video.removeEventListener('error',onError);};
-     const onSeeked=()=>{cleanup();resolve();};
-     const onError=()=>{cleanup();reject(decodeError());};
-     video.addEventListener('seeked',onSeeked,{once:true});
-     video.addEventListener('error',onError,{once:true});
-     video.currentTime=trimStart;
-    });
-   }
-   // On some Android devices loadeddata is delayed or suppressed until playback
-   // is requested. Start playback, then wait for an actual decoded video frame.
-   try{await video.play();}catch(e){
-    if(video.error)throw decodeError();
-    throw new Error('Phone could not start playback for "'+activeClipName+'". Try a standard MP4 (H.264/AAC) clip.');
-   }
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{cleanup();reject(new Error('Could not seek to a montage section in "'+activeClipName+'".'));},15000);
+    const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',ready);video.removeEventListener('error',fail);};
+    const ready=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(decodeError());};
+    video.addEventListener('seeked',ready,{once:true});video.addEventListener('error',fail,{once:true});video.currentTime=Math.min(shot.start,Math.max(0,video.duration-0.1));
+   });
+   video.playbackRate=1.16;
+   try{await video.play();}catch(e){if(video.error)throw decodeError();throw new Error('Phone could not start '+activeClipName+'. Try MP4 (H.264/AAC).');}
    const frameDeadline=Date.now()+15000;
-   while((video.readyState<2||!video.videoWidth||!video.videoHeight)&&Date.now()<frameDeadline){
-    if(video.error)throw decodeError();
-    await new Promise(resolve=>setTimeout(resolve,100));
-   }
+   while((video.readyState<2||!video.videoWidth||!video.videoHeight)&&Date.now()<frameDeadline){if(video.error)throw decodeError();await new Promise(resolve=>setTimeout(resolve,100));}
    if(video.error)throw decodeError();
-   if(video.readyState<2||!video.videoWidth||!video.videoHeight){
-    throw new Error('Phone decoder did not produce a video frame for "'+activeClipName+'". The MP4 may use HEVC/H.265 or another unsupported codec. Convert it to H.264 MP4 and retry.');
-   }
-   // Draw the decoded first frame before starting the timed frame loop.
+   if(video.readyState<2||!video.videoWidth||!video.videoHeight)throw new Error('Phone decoder did not produce a frame for '+activeClipName+'.');
    const drawFrame=()=>{
     const vw=video.videoWidth,vh=video.videoHeight;
-    if(!vw||!vh)throw new Error('The video has no readable picture frames.');
-    const scale=Math.max(canvas.width/vw,canvas.height/vh);
+    const progress=Math.min(1,Math.max(0,(video.currentTime-shot.start)/Math.max(0.1,shot.sourceLen)));
+    const zoom=1.035+progress*0.045;
+    const scale=Math.max(canvas.width/vw,canvas.height/vh)*zoom;
     const dw=vw*scale,dh=vh*scale;
     const style=document.getElementById('reelStyle').value;
-    ctx.save();
-    ctx.fillStyle='#080910';ctx.fillRect(0,0,canvas.width,canvas.height);
-    const filters={natural:'none',cinematic:'contrast(1.18) saturate(0.82) brightness(0.94)',emotional:'saturate(0.82) sepia(0.12) brightness(1.06)',birthday:'saturate(1.28) contrast(1.08) brightness(1.04)',vintage:'sepia(0.32) contrast(0.92) saturate(0.78)'};
+    ctx.save();ctx.fillStyle='#080910';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const filters={natural:'saturate(1.08) contrast(1.04)',cinematic:'contrast(1.24) saturate(0.9) brightness(0.96)',emotional:'saturate(0.9) sepia(0.15) brightness(1.07)',birthday:'saturate(1.42) contrast(1.12) brightness(1.08)',vintage:'sepia(0.38) contrast(1.02) saturate(0.82)'};
     ctx.filter=filters[style]||'none';
-    ctx.drawImage(video,(canvas.width-dw)/2,(canvas.height-dh)/2,dw,dh);
-    ctx.filter='none';
-    if(style==='cinematic'){
-      const bar=Math.round(canvas.height*0.075);ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,canvas.width,bar);ctx.fillRect(0,canvas.height-bar,canvas.width,bar);
-      const glow=ctx.createLinearGradient(0,0,canvas.width,canvas.height);glow.addColorStop(0,'rgba(25,65,100,.12)');glow.addColorStop(1,'rgba(230,145,90,.12)');ctx.fillStyle=glow;ctx.fillRect(0,0,canvas.width,canvas.height);
-    }else if(style==='emotional'){
-      const warm=ctx.createLinearGradient(0,0,0,canvas.height);warm.addColorStop(0,'rgba(255,205,160,.10)');warm.addColorStop(1,'rgba(130,65,90,.13)');ctx.fillStyle=warm;ctx.fillRect(0,0,canvas.width,canvas.height);
-      const vignette=ctx.createRadialGradient(canvas.width/2,canvas.height/2,canvas.height*.18,canvas.width/2,canvas.height/2,canvas.height*.75);vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(30,8,22,.35)');ctx.fillStyle=vignette;ctx.fillRect(0,0,canvas.width,canvas.height);
-    }else if(style==='birthday'){
-      const t=video.currentTime||0;
-      for(let n=0;n<34;n++){const x=((n*83+Math.floor(t*38)*(n%3+1))%(canvas.width+40))-20;const y=(n*137+Math.floor(t*24)*(n%4+1))%(canvas.height+20)-10;ctx.fillStyle=['rgba(255,215,100,.85)','rgba(255,125,190,.8)','rgba(120,220,255,.8)','rgba(190,150,255,.8)'][n%4];ctx.beginPath();ctx.arc(x,y,3+(n%3),0,Math.PI*2);ctx.fill();}
-      const shade=ctx.createLinearGradient(0,0,0,canvas.height);shade.addColorStop(0,'rgba(45,12,65,.18)');shade.addColorStop(1,'rgba(255,80,150,.18)');ctx.fillStyle=shade;ctx.fillRect(0,0,canvas.width,canvas.height);
-    }else if(style==='vintage'){
-      ctx.fillStyle='rgba(160,105,45,.10)';ctx.fillRect(0,0,canvas.width,canvas.height);
-      const vignette=ctx.createRadialGradient(canvas.width/2,canvas.height/2,canvas.height*.12,canvas.width/2,canvas.height/2,canvas.height*.78);vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(20,12,5,.4)');ctx.fillStyle=vignette;ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(video,(canvas.width-dw)/2,(canvas.height-dh)/2,dw,dh);ctx.filter='none';
+    if(style==='cinematic'){const bar=Math.round(canvas.height*.055);ctx.fillStyle='rgba(0,0,0,.48)';ctx.fillRect(0,0,canvas.width,bar);ctx.fillRect(0,canvas.height-bar,canvas.width,bar);}
+    if(style==='birthday'){
+     const t=video.currentTime;
+     for(let n=0;n<52;n++){const x=((n*83+Math.floor(t*55)*(n%3+1))%(canvas.width+40))-20;const y=(n*137+Math.floor(t*32)*(n%4+1))%(canvas.height+20)-10;ctx.fillStyle=['#ffd166','#ff6fae','#70e1ff','#c9a0ff'][n%4];ctx.beginPath();ctx.arc(x,y,4+(n%4),0,Math.PI*2);ctx.fill();}
+     const glow=ctx.createLinearGradient(0,0,canvas.width,canvas.height);glow.addColorStop(0,'rgba(255,190,70,.16)');glow.addColorStop(1,'rgba(255,60,160,.2)');ctx.fillStyle=glow;ctx.fillRect(0,0,canvas.width,canvas.height);
     }
+    // Quick white flash at each cut gives the montage a lively beat-like transition.
+    if(progress<0.055){ctx.fillStyle='rgba(255,255,255,'+(0.22*(1-progress/0.055))+')';ctx.fillRect(0,0,canvas.width,canvas.height);}
     ctx.restore();
    };
    drawFrame();
@@ -326,17 +325,18 @@ async function renderWebM(){
     let frameId=0;
     const tick=()=>{
      try{
-      if(video.error)throw new Error('Video playback failed on clip '+(i+1)+'.');
+      if(video.error)throw decodeError();
       drawFrame();
       const elapsed=Math.max(0,video.currentTime-clipStart);
-      renderStatus.textContent='Rendering clip '+(i+1)+' of '+selectedFiles.length+' · '+Math.min(100,Math.round(((rendered+Math.min(elapsed,segment))/target)*100))+'%';
-      if(video.ended||elapsed>=segment){video.pause();resolve();return;}
+      const outputElapsed=Math.min(shot.outLen,elapsed/1.16);
+      renderStatus.textContent='Making quick-cut reel · '+Math.min(100,Math.round(((rendered+outputElapsed)/target)*100))+'%';
+      if(video.ended||elapsed>=shot.sourceLen){video.pause();resolve();return;}
       frameId=requestAnimationFrame(tick);
      }catch(err){cancelAnimationFrame(frameId);video.pause();reject(err);}
     };
     frameId=requestAnimationFrame(tick);
    });
-   rendered+=segment;
+   rendered+=shot.outLen;
    video.pause();clipAudioSource.disconnect();activeClipAudioSource=null;video.removeAttribute('src');video.load();
   }
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
