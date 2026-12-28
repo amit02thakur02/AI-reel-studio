@@ -32,7 +32,17 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="60 seconds" selected>60 seconds · Default</option><option value="ai">Smart highlights · on-device scan</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option></select></div></div>
 <div style="margin-top:12px"><label class="small" for="reelStyle">Video style</label><select id="reelStyle"><option value="natural">Natural · Original colours</option><option value="cinematic">Cinematic · Film look</option><option value="emotional">Emotional · Soft & warm</option><option value="birthday">Birthday celebration · Festive glow</option><option value="vintage">Vintage · Retro look</option></select><p class="small" id="styleDescription">Keep the original look of your clips.</p></div>
 </section>
-<section class="card wide"><h2>03 · Add music & create video</h2><p>Add long or short videos. The app automatically trims each video to fit your selected 15, 30 or 60-second reel length, then mixes your clips and music.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls preload="metadata" style="display:none;width:100%;margin-top:10px"></audio>
+<section class="card wide">
+<h2>03 · Story, motion & visual effects</h2>
+<p>Choose a story mood and let the editor apply a matching visual treatment, or set the motion and look manually.</p>
+<div class="row"><div><label class="small" for="storyMode">Story theme</label><select id="storyMode">
+<option value="auto">Auto story mood</option><option value="father-son">Father & son bond</option><option value="love">Love</option><option value="couple">Husband & wife love</option><option value="mother-son">Mother & son love</option><option value="birthday">Birthday occasion</option><option value="peace">Peace</option><option value="life">Life journey</option><option value="friendship">Friendship</option><option value="family">Family</option><option value="emotional">Emotional</option><option value="happy">Happy moments</option><option value="brother">Brother bond</option>
+</select></div><div><label class="small" for="effectMode">Effect control</label><select id="effectMode"><option value="auto">Auto effects</option><option value="manual">Manual effects</option></select></div></div>
+<div class="row" style="margin-top:10px"><div><label class="small" for="motionEffect">Motion effect</label><select id="motionEffect"><option value="auto">Auto mix</option><option value="slow">Slow motion</option><option value="fast">Fast motion</option><option value="slow-fast">Slow → fast</option><option value="fast-slow">Fast → slow</option><option value="zoom-in">Zoom in</option><option value="zoom-out">Zoom out</option><option value="pan">Smooth pan</option><option value="shake">Dynamic camera</option><option value="none">No motion effect</option><option value="reverse" disabled>Reverse motion · coming soon</option></select></div><div><label class="small" for="visualEffect">Visual look</label><select id="visualEffect"><option value="auto">Auto visual look</option><option value="bright">Bright & clear</option><option value="portrait">Portrait focus</option><option value="bw-portrait">Black & white portrait</option><option value="cinematic">Cinematic</option><option value="warm">Warm emotional</option><option value="vivid">Vivid colours</option><option value="none">Original</option></select></div></div>
+<div class="row" style="margin-top:10px"><div><label class="small" for="syncMode">Reel timing</label><select id="syncMode"><option value="video">Video-based · fit music to clips</option><option value="audio">Audio-based · follow selected music duration</option><option value="beat">Music beat feel · visual pulse</option></select></div><div><label class="small" for="effectStrength">Effect strength</label><select id="effectStrength"><option value="soft">Soft</option><option value="medium" selected>Medium</option><option value="strong">Strong</option></select></div></div>
+<p class="small" id="effectDescription" style="margin-top:10px">Auto mode applies a mix of motion and colour treatments. Story themes guide the mood; they do not yet identify people or understand scene meaning.</p>
+</section>
+<section class="card wide"><h2>04 · Add music & create video</h2><p>Add long or short videos. The app automatically trims each video to fit your selected 15, 30 or 60-second reel length, then mixes your clips and music.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls preload="metadata" style="display:none;width:100%;margin-top:10px"></audio>
 <div id="musicTrimPanel" style="display:none;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#202233">
  <div style="font-weight:700;margin-bottom:8px">✂ Trim music · choose the part to use</div>
  <div><label class="small" for="musicTrimStart">Choose audio start point</label><input id="musicTrimStart" type="range" min="0" max="0" step="0.1" value="0" style="width:100%;accent-color:var(--accent)"></div><div class="row" style="margin-top:8px"><span class="small" id="musicStartLabel">Start: 0:00</span><span class="small" id="musicEndLabel">End: 1:00</span><span class="small" id="musicDurationLabel">Selected: 60 sec</span></div>
@@ -163,6 +173,24 @@ document.getElementById('ratio').addEventListener('change',e=>{const v=preview.q
 const reelStyle=document.getElementById('reelStyle'),styleDescription=document.getElementById('styleDescription');
 const styleNotes={natural:'Original colours and a clean, simple finish.',cinematic:'Film-like contrast, subtle colour grade and widescreen bars.',emotional:'Soft warm tones and a gentle vignette for family memories.',birthday:'Bright festive colours with animated confetti particles.',vintage:'Retro sepia tones and a classic vignette.'};
 reelStyle.addEventListener('change',()=>{styleDescription.textContent=styleNotes[reelStyle.value]||'';});
+const storyMode=document.getElementById('storyMode'),effectMode=document.getElementById('effectMode'),motionEffect=document.getElementById('motionEffect'),visualEffect=document.getElementById('visualEffect'),syncMode=document.getElementById('syncMode'),effectStrength=document.getElementById('effectStrength'),effectDescription=document.getElementById('effectDescription');
+function updateEffectDescription(){
+ const story=storyMode.options[storyMode.selectedIndex].text;
+ const mode=effectMode.value==='auto'?'Automatic':'Manual';
+ effectDescription.textContent=mode+' mode · '+story+'. '+(syncMode.value==='audio'?'Audio-led timing selected.':syncMode.value==='beat'?'Beat-feel visual pulse selected.':'Video-led timing selected.')+' Story-based person/scene recognition is not enabled yet.';
+}
+[storyMode,effectMode,motionEffect,visualEffect,syncMode,effectStrength].forEach(el=>el.addEventListener('change',updateEffectDescription));
+updateEffectDescription();
+function effectForShot(index){
+ const automatic=effectMode.value==='auto'||motionEffect.value==='auto';
+ const motionList=['zoom-in','pan','zoom-out','slow-fast','fast-slow'];
+ const visualList=['bright','portrait','warm','vivid','cinematic'];
+ return {
+  motion:automatic?motionList[index%motionList.length]:motionEffect.value,
+  visual:visualEffect.value==='auto'?(storyMode.value==='birthday'||storyMode.value==='happy'?'vivid':storyMode.value==='peace'||storyMode.value==='emotional'?'warm':visualList[index%visualList.length]):visualEffect.value
+ };
+}
+
 
 async function loadFFmpegEngine(){
  if(ffmpegInstance)return ffmpegInstance;
@@ -375,7 +403,9 @@ async function renderWebM(){
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
   });
   const durationChoice=document.getElementById('duration').value;
-  const target=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:60;
+  const baseTarget=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:60;
+  const audioTarget=syncMode.value==='audio'&&musicUrl&&Number.isFinite(musicPreview.duration)?Math.min(60,Math.max(5,musicBounds().end-musicBounds().start)):baseTarget;
+  const target=audioTarget;
   // Build a punchy montage: several short excerpts from different positions in every source.
   // This is timeline sampling, not semantic AI highlight detection.
   const shotLength=target<=15?1.8:2.4;
@@ -449,7 +479,8 @@ async function renderWebM(){
   shotPlan.splice(0,shotPlan.length,...interleaved);
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
    const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
-   const playbackSpeed=[1.18,1.32,1.42,1.24][shotIndex%4];
+   const selectedEffects=effectForShot(shotIndex);
+   const playbackSpeed=selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:[1.08,1.16,1.24,1.12][shotIndex%4];
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
@@ -474,14 +505,29 @@ async function renderWebM(){
    const drawFrame=()=>{
     const vw=video.videoWidth,vh=video.videoHeight;
     const progress=Math.min(1,Math.max(0,(video.currentTime-shot.start)/Math.max(0.1,shot.sourceLen)));
-    const zoom=1.045+progress*0.085;
+    const strength=effectStrength.value==='soft'?0.045:effectStrength.value==='strong'?0.16:0.09;
+    const motion=selectedEffects.motion;
+    let zoom=1.035;
+    if(motion==='zoom-in')zoom+=progress*strength;
+    else if(motion==='zoom-out')zoom+=((1-progress)*strength);
+    else if(motion==='pan')zoom+=strength*0.55;
+    else if(motion==='shake')zoom+=strength*0.65;
+    else zoom+=progress*strength*0.45;
     const scale=Math.max(canvas.width/vw,canvas.height/vh)*zoom;
+    let dx=(canvas.width-vw*scale)/2,dy=(canvas.height-vh*scale)/2;
+    if(motion==='pan'){dx+=Math.sin(progress*Math.PI*2)*canvas.width*0.035;dy+=Math.cos(progress*Math.PI)*canvas.height*0.018;}
+    if(motion==='shake'){dx+=Math.sin(progress*48)*canvas.width*0.012;dy+=Math.cos(progress*53)*canvas.height*0.012;}
     const dw=vw*scale,dh=vh*scale;
     const style=document.getElementById('reelStyle').value;
     ctx.save();ctx.fillStyle='#080910';ctx.fillRect(0,0,canvas.width,canvas.height);
-    const filters={natural:'saturate(1.08) contrast(1.04)',cinematic:'contrast(1.24) saturate(0.9) brightness(0.96)',emotional:'saturate(0.9) sepia(0.15) brightness(1.07)',birthday:'saturate(1.42) contrast(1.12) brightness(1.08)',vintage:'sepia(0.38) contrast(1.02) saturate(0.82)'};
-    ctx.filter=filters[style]||'none';
-    ctx.drawImage(video,(canvas.width-dw)/2,(canvas.height-dh)/2,dw,dh);ctx.filter='none';
+    const visual=selectedEffects.visual;
+    const filters={natural:'saturate(1.08) contrast(1.04)',cinematic:'contrast(1.24) saturate(0.9) brightness(0.96)',emotional:'saturate(0.9) sepia(0.15) brightness(1.07)',birthday:'saturate(1.42) contrast(1.12) brightness(1.08)',vintage:'sepia(0.38) contrast(1.02) saturate(0.82)',bright:'brightness(1.18) contrast(1.08) saturate(1.12)',portrait:'brightness(1.08) contrast(1.08) saturate(1.12)', 'bw-portrait':'grayscale(1) contrast(1.2) brightness(1.05)',warm:'sepia(0.12) saturate(1.08) brightness(1.06)',vivid:'saturate(1.45) contrast(1.12) brightness(1.04)'};
+    ctx.filter=filters[visual]||filters[style]||'none';
+    ctx.drawImage(video,dx,dy,dw,dh);ctx.filter='none';
+    if(visual==='portrait'||visual==='bw-portrait'){
+     const vignette=ctx.createRadialGradient(canvas.width/2,canvas.height*.48,canvas.width*.12,canvas.width/2,canvas.height*.48,canvas.width*.72);
+     vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(0,0,0,.34)');ctx.fillStyle=vignette;ctx.fillRect(0,0,canvas.width,canvas.height);
+    }
     if(style==='cinematic'){const bar=Math.round(canvas.height*.055);ctx.fillStyle='rgba(0,0,0,.48)';ctx.fillRect(0,0,canvas.width,bar);ctx.fillRect(0,canvas.height-bar,canvas.width,bar);}
     if(style==='birthday'){
      const t=video.currentTime;
