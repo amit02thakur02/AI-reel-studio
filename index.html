@@ -198,8 +198,8 @@ async function loadFFmpegEngine(){
  ffmpegLoadPromise=(async()=>{
   renderStatus.textContent='Loading video converter… first-time download is about 31 MB.';
   const scriptUrls=[
-   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.min.js',
-   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.min.js'
+   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.min.js',
+   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.min.js'
   ];
   if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg){
    let scriptError=null;
@@ -215,12 +215,12 @@ async function loadFFmpegEngine(){
   }
   const FFmpegClass=window.FFmpegWASM.FFmpeg;
   const coreBases=[
-   'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd',
-   'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd'
+   'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd',
+   'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd'
   ];
   const workerUrls=[
-   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js',
-   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js'
+   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd/814.ffmpeg.js',
+   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/umd/814.ffmpeg.js'
   ];
   let lastError=null;
   for(const workerUrl of workerUrls){
@@ -261,7 +261,7 @@ async function loadFFmpegEngine(){
    }catch(error){lastError=error;}
    finally{if(workerBlobUrl&&!workerKept)URL.revokeObjectURL(workerBlobUrl);}
   }
-  throw new Error('Video converter could not start on this browser. '+(lastError&&lastError.message?lastError.message:'Unknown worker/core import error')+'. If this repeats, use Chrome and keep the app in the foreground.');
+  throw new Error('Video converter could not start. '+(lastError&&lastError.message?lastError.message:String(lastError||'Worker/core initialization failed'))+'. This build uses the stable FFmpeg 0.12.6 runtime.');
  })().catch(error=>{ffmpegLoadPromise=null;throw error;});
  return ffmpegLoadPromise;
 }
