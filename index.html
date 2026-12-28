@@ -189,6 +189,11 @@ async function renderWebM(){
   if(video.readyState>=minimum){cleanup();resolve();}
  });
  try{
+  // Normalize every selected source into browser-decodable H.264/AAC MP4 before playback.
+  // Previously this converter existed but was never invoked, leaving exportUrls empty.
+  renderStatus.textContent='Converting selected clips for reliable playback…';
+  exportUrls=await convertClipsForBrowser();
+  if(exportUrls.length!==selectedFiles.length)throw new Error('Not all selected clips could be prepared. Please retry.');
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
   if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}}
