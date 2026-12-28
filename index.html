@@ -35,7 +35,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <section class="card wide"><h2>03 · Add music & create video</h2><p>Add long or short videos. The app automatically trims each video to fit your selected 15, 30 or 60-second reel length, then mixes your clips and music.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls preload="metadata" style="display:none;width:100%;margin-top:10px"></audio>
 <div id="musicTrimPanel" style="display:none;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#202233">
  <div style="font-weight:700;margin-bottom:8px">✂ Trim music · choose the part to use</div>
- <div class="row"><div><label class="small" for="musicTrimStart">Start at (seconds)</label><input id="musicTrimStart" type="number" min="0" step="0.1" value="0" style="width:100%;padding:10px;border-radius:10px;background:#151725;color:white;border:1px solid var(--line)"></div><div><label class="small" for="musicTrimEnd">End at (seconds)</label><input id="musicTrimEnd" type="number" min="0" step="0.1" value="0" style="width:100%;padding:10px;border-radius:10px;background:#151725;color:white;border:1px solid var(--line)"></div></div>
+ <div><label class="small" for="musicTrimStart">Choose audio start point</label><input id="musicTrimStart" type="range" min="0" max="0" step="0.1" value="0" style="width:100%;accent-color:var(--accent)"></div><div class="row" style="margin-top:8px"><span class="small" id="musicStartLabel">Start: 0:00</span><span class="small" id="musicEndLabel">End: 1:00</span><span class="small" id="musicDurationLabel">Selected: 60 sec</span></div>
  <div class="row"><button id="previewMusicTrim" type="button" style="margin-top:8px">▶ Preview selected part</button><button id="resetMusicTrim" type="button" style="margin-top:8px;background:#29243b;border:1px solid #65568c">Reset trim</button></div>
  <p class="small" id="musicTrimInfo">Set the start and end points in seconds.</p>
 </div>
@@ -62,13 +62,16 @@ async function storeMusic(file){const db=await openMusicDB();return new Promise(
 async function readStoredMusic(){const db=await openMusicDB();return new Promise((resolve,reject)=>{const tx=db.transaction(MUSIC_STORE,'readonly');const req=tx.objectStore(MUSIC_STORE).get('selectedMusic');req.onsuccess=()=>{db.close();resolve(req.result||null);};req.onerror=()=>{db.close();reject(req.error);};});}
 async function clearStoredMusic(){const db=await openMusicDB();return new Promise((resolve,reject)=>{const tx=db.transaction(MUSIC_STORE,'readwrite');tx.objectStore(MUSIC_STORE).delete('selectedMusic');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});}
 const musicTrimPanel=document.getElementById('musicTrimPanel'),musicTrimStart=document.getElementById('musicTrimStart'),musicTrimEnd=document.getElementById('musicTrimEnd'),musicTrimInfo=document.getElementById('musicTrimInfo');
-function musicBounds(){const duration=Number.isFinite(musicPreview.duration)?musicPreview.duration:0;let start=Math.max(0,Math.min(duration,Number(musicTrimStart.value)||0));let end=Number(musicTrimEnd.value);if(!Number.isFinite(end)||end<=0||end>duration)end=duration;end=Math.max(start+0.1,Math.min(duration,end));return {start,end,duration};}
-function applyMusic(blob,name){if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(blob);musicPreview.src=musicUrl;musicPreview.style.display='block';musicTrimPanel.style.display='block';musicTrimStart.value='0';musicTrimEnd.value='0';musicStatus.textContent='Music ready: '+name+' · saved on this device.';removeMusic.style.display='block';}
-musicPreview.addEventListener('loadedmetadata',()=>{musicTrimEnd.value=musicPreview.duration.toFixed(1);musicTrimStart.max=musicPreview.duration;musicTrimEnd.max=musicPreview.duration;musicTrimInfo.textContent='Full track: '+musicPreview.duration.toFixed(1)+' seconds. Choose a start and end point.';});
-[musicTrimStart,musicTrimEnd].forEach(el=>el.addEventListener('change',()=>{const b=musicBounds();musicTrimStart.value=b.start.toFixed(1);musicTrimEnd.value=b.end.toFixed(1);musicTrimInfo.textContent='Selected music: '+(b.end-b.start).toFixed(1)+' seconds ('+b.start.toFixed(1)+'s to '+b.end.toFixed(1)+'s).';}));
-document.getElementById('previewMusicTrim').addEventListener('click',async()=>{const b=musicBounds();if(!musicUrl||b.end<=b.start){musicTrimInfo.textContent='Please choose a valid music section.';return;}musicPreview.currentTime=b.start;try{await musicPreview.play();musicTrimInfo.textContent='Previewing selected music section…';}catch(_){musicTrimInfo.textContent='Tap the music player play button to preview.';}});
+const musicStartLabel=document.getElementById('musicStartLabel'),musicEndLabel=document.getElementById('musicEndLabel'),musicDurationLabel=document.getElementById('musicDurationLabel');
+function clockSeconds(value){const n=Math.max(0,Math.floor(Number(value)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
+function musicBounds(){const duration=Number.isFinite(musicPreview.duration)?musicPreview.duration:0;const maxStart=Math.max(0,duration-60);const start=Math.max(0,Math.min(maxStart,Number(musicTrimStart.value)||0));const end=Math.min(duration,start+60);return {start,end,duration};}
+function updateMusicSelection(){const b=musicBounds();musicTrimStart.value=String(b.start);musicStartLabel.textContent='Start: '+clockSeconds(b.start);musicEndLabel.textContent='End: '+clockSeconds(b.end);musicDurationLabel.textContent='Selected: '+Math.round(b.end-b.start)+' sec';musicTrimInfo.textContent='Reel ke liye audio '+clockSeconds(b.start)+' se chalega; maximum 60 seconds ka selected part use hoga.';}
+function applyMusic(blob,name){if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(blob);musicPreview.src=musicUrl;musicPreview.style.display='block';musicTrimPanel.style.display='block';musicTrimStart.value='0';musicStatus.textContent='Music ready: '+name+' · saved on this device.';removeMusic.style.display='block';}
+musicPreview.addEventListener('loadedmetadata',()=>{musicTrimStart.max=String(Math.max(0,musicPreview.duration-60));updateMusicSelection();});
+musicTrimStart.addEventListener('input',updateMusicSelection);
+document.getElementById('previewMusicTrim').addEventListener('click',async()=>{const b=musicBounds();if(!musicUrl||b.end<=b.start){musicTrimInfo.textContent='Please choose a valid music section.';return;}musicPreview.pause();musicPreview.currentTime=b.start;try{await new Promise((resolve,reject)=>{if(Math.abs(musicPreview.currentTime-b.start)<0.05){resolve();return;}const timer=setTimeout(()=>reject(new Error('Audio seek timed out')),5000);musicPreview.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});});await musicPreview.play();musicTrimInfo.textContent='Previewing '+clockSeconds(b.start)+' to '+clockSeconds(b.end)+'…';}catch(_){musicTrimInfo.textContent='Could not seek to this audio section. Try another audio file.';}});
 musicPreview.addEventListener('timeupdate',()=>{if(!musicPreview.paused&&musicPreview.currentTime>=musicBounds().end){musicPreview.pause();musicPreview.currentTime=musicBounds().start;}});
-document.getElementById('resetMusicTrim').addEventListener('click',()=>{musicTrimStart.value='0';musicTrimEnd.value=Number.isFinite(musicPreview.duration)?musicPreview.duration.toFixed(1):'0';musicTrimInfo.textContent='Using the full music track.';musicPreview.currentTime=0;});
+document.getElementById('resetMusicTrim').addEventListener('click',()=>{musicTrimStart.value='0';updateMusicSelection();musicPreview.pause();musicPreview.currentTime=0;});
 musicFile.addEventListener('change',async()=>{const f=musicFile.files[0];if(!f)return;applyMusic(f,f.name);try{await storeMusic(f);}catch(e){musicStatus.textContent='Music selected for this session. Device save was unavailable.';}});
 const availableAudioButton=document.getElementById('availableAudioButton'),availableAudioList=document.getElementById('availableAudioList');
 if(window.AndroidAudio){availableAudioButton.style.display='block';}
@@ -284,7 +287,7 @@ async function renderWebM(){
   if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}}
   await audioContext.resume();
   if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}
-  if(musicUrl){const bounds=musicBounds();musicPreview.loop=false;musicPreview.currentTime=bounds.start;}
+  if(musicUrl){const bounds=musicBounds();musicPreview.loop=false;musicPreview.pause();musicPreview.currentTime=bounds.start;if(Math.abs(musicPreview.currentTime-bounds.start)>0.05)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Could not seek to selected music section.')),5000);musicPreview.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});});}
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   currentStage='starting browser video recorder';
   recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});
@@ -292,7 +295,7 @@ async function renderWebM(){
   // Start capture before drawing the first montage frame; otherwise the browser
   // may stop with no recorded chunks after the final frame.
   recorder.start(1000);
-  if(musicUrl){const bounds=musicBounds();musicPreview.ontimeupdate=()=>{if(!musicPreview.paused&&musicPreview.currentTime>=bounds.end)musicPreview.currentTime=bounds.start;};try{await musicPreview.play();}catch(_){renderStatus.textContent='Music playback could not start; continuing with original clip audio.';}}
+  if(musicUrl){const bounds=musicBounds();musicPreview.ontimeupdate=()=>{if(!musicPreview.paused&&musicPreview.currentTime>=bounds.end){musicPreview.pause();}};try{await musicPreview.play();}catch(_){renderStatus.textContent='Music playback could not start; continuing with original clip audio.';}}
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
@@ -416,17 +419,20 @@ async function renderWebM(){
     ctx.restore();
    };
    drawFrame();
-   const clipStart=video.currentTime;
+   const shotWallStart=performance.now();
    await new Promise((resolve,reject)=>{
     let frameId=0;
     const tick=()=>{
      try{
       if(video.error)throw decodeError();
       drawFrame();
-      const elapsed=Math.max(0,video.currentTime-clipStart);
-      const outputElapsed=Math.min(shot.outLen,elapsed/playbackSpeed);
+      // Use wall-clock timing for cuts as a fallback when Android's media
+      // currentTime stalls while the canvas recorder is active. This guarantees
+      // the montage advances to the next source scene instead of freezing on
+      // its first shot.
+      const outputElapsed=Math.min(shot.outLen,Math.max(0,(performance.now()-shotWallStart)/1000));
       renderStatus.textContent='Making quick-cut reel · '+Math.min(100,Math.round(((rendered+outputElapsed)/target)*100))+'%';
-      if(video.ended||elapsed>=shot.sourceLen){video.pause();resolve();return;}
+      if(outputElapsed>=shot.outLen){video.pause();resolve();return;}
       frameId=requestAnimationFrame(tick);
      }catch(err){cancelAnimationFrame(frameId);video.pause();reject(err);}
     };
