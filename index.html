@@ -162,12 +162,33 @@ function removeClip(index){
 function clearAllClips(){urls.forEach(url=>URL.revokeObjectURL(url));urls=[];selectedFiles=[];input.value='';refreshClipUI();}
 clearClips.addEventListener('click',clearAllClips);
 addMore.addEventListener('click',()=>input.click());
-input.addEventListener('change',()=>{
+input.addEventListener('change',async()=>{
  const supportedExt=/\\.(mp4|m4v|mov|mkv|avi|wmv|flv|webm|3gp|3g2|ts|mts|m2ts|mpg|mpeg|vob|ogv|asf|divx|hevc)$/i;
  const incoming=[...input.files].filter(f=>f.type.startsWith('video/')||supportedExt.test(f.name));
  if(!incoming.length){status.textContent='No supported video file was selected.';input.value='';return;}
- incoming.forEach(file=>{selectedFiles.push(file);urls.push(URL.createObjectURL(file));});
- refreshClipUI();input.value='';
+ const addButton=document.getElementById('addMore');
+ addButton.disabled=true;
+ try{
+  for(let i=0;i<incoming.length;i++){
+   const source=incoming[i];
+   status.textContent='Securing '+source.name+' ('+(i+1)+' of '+incoming.length+')…';
+   let stableCopy;
+   try{
+    const bytes=await source.arrayBuffer();
+    stableCopy=new File([bytes],source.name,{type:source.type||'application/octet-stream',lastModified:source.lastModified||Date.now()});
+   }catch(readError){
+    throw new Error('Android could not read "'+source.name+'" when it was selected. Please choose the video again from Gallery.');
+   }
+   selectedFiles.push(stableCopy);
+   urls.push(URL.createObjectURL(stableCopy));
+  }
+  refreshClipUI();
+ }catch(error){
+  status.textContent=error.message||'Could not read the selected video.';
+ }finally{
+  input.value='';
+  addButton.disabled=false;
+ }
 });
 document.getElementById('ratio').addEventListener('change',e=>{const v=preview.querySelector('video');if(!v)return;v.style.aspectRatio=e.target.value==='9:16'?'9 / 16':e.target.value==='4:5'?'4 / 5':'16 / 9';v.style.width=e.target.value==='16:9'?'100%':'auto';v.style.height='auto';v.style.maxHeight='520px'});
 const reelStyle=document.getElementById('reelStyle'),styleDescription=document.getElementById('styleDescription');
