@@ -35,7 +35,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();def
 installButton.addEventListener('click',async()=>{if(!deferredInstallPrompt){installStatus.textContent='Chrome menu ⋮ खोलें और “Install app” या “Add to Home screen” चुनें.';return;}deferredInstallPrompt.prompt();const choice=await deferredInstallPrompt.userChoice;installStatus.textContent=choice.outcome==='accepted'?'Install request accepted.':'Install cancelled.';deferredInstallPrompt=null;installButton.style.display='none';});
 window.addEventListener('appinstalled',()=>{installStatus.textContent='AI Reel Studio installed successfully.';installButton.style.display='none';});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{installStatus.textContent='Offline support could not be enabled in this browser.';}));}
-const musicFile=document.getElementById('musicFile'),musicPreview=document.getElementById('musicPreview'),musicStatus=document.getElementById('musicStatus');let musicUrl=null,audioContext=null,musicSource=null;musicFile.addEventListener('change',()=>{const f=musicFile.files[0];if(!f)return;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(f);musicPreview.src=musicUrl;musicPreview.style.display='block';musicStatus.textContent='Music added: '+f.name+' · Preview available.';});
+const musicFile=document.getElementById('musicFile'),musicPreview=document.getElementById('musicPreview'),musicStatus=document.getElementById('musicStatus');let musicUrl=null,audioContext=null,musicSource=null,videoSource=null,mixedAudio=null;musicFile.addEventListener('change',()=>{const f=musicFile.files[0];if(!f)return;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(f);musicPreview.src=musicUrl;musicPreview.style.display='block';musicStatus.textContent='Music added: '+f.name+' · Preview available.';});
 const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus');let urls=[],selectedFiles=[];
 addMore.addEventListener('click',()=>input.click());
 input.addEventListener('change',()=>{const incoming=[...input.files].filter(f=>f.type.startsWith('video/'));if(!incoming.length)return;const firstClip=selectedFiles.length===0;selectedFiles.push(...incoming);incoming.forEach(f=>{const u=URL.createObjectURL(f);urls.push(u);const item=document.createElement('div');item.className='clip';const v=document.createElement('video');v.src=u;v.muted=true;v.playsInline=true;const s=document.createElement('span');s.textContent=selectedFiles.length-incoming.length+1+'. '+f.name;item.append(v,s);clips.append(item);if(firstClip&&item===clips.firstElementChild){const pv=document.createElement('video');pv.src=u;pv.controls=true;pv.playsInline=true;preview.replaceChildren(pv);}});addMore.style.display='block';status.textContent=selectedFiles.length+' video clip(s) added.';renderButton.disabled=selectedFiles.length===0;input.value=''});
@@ -55,7 +55,7 @@ async function renderWebM(){
  const ctx=canvas.getContext('2d');
  if(!ctx)throw new Error('Could not create the video canvas.');
  const video=document.createElement('video');
- video.muted=true;video.defaultMuted=true;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
+ video.muted=false;video.defaultMuted=false;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
  const stream=canvas.captureStream(30);
  const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
  if(!mime){
@@ -73,7 +73,13 @@ async function renderWebM(){
   video.addEventListener(eventName,onDone,{once:true});video.addEventListener('error',onError,{once:true});
  });
  try{
-  if(musicUrl){audioContext=new (window.AudioContext||window.webkitAudioContext)();await audioContext.resume();musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioContext.destination);const mix=audioContext.createMediaStreamDestination();musicSource.connect(mix);musicPreview.loop=true;musicPreview.currentTime=0;await musicPreview.play();mix.stream.getAudioTracks().forEach(track=>stream.addTrack(track));}
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
+  if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();videoSource=audioContext.createMediaElementSource(video);videoSource.connect(mixedAudio);if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);}}
+  await audioContext.resume();
+  if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);}
+  if(musicUrl){musicPreview.loop=true;musicPreview.currentTime=0;}
+  mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4000000});
   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
   stopped=new Promise((resolve,reject)=>{
@@ -84,6 +90,7 @@ async function renderWebM(){
   const target=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:durationChoice==='60 seconds'?60:30;
   const perClip=target/selectedFiles.length;
   recorder.start(1000);
+  if(musicUrl){try{await musicPreview.play();}catch(e){throw new Error('Could not start the selected music. Tap Create video again and check the audio file.');}}
   for(let i=0;i<selectedFiles.length&&rendered<target;i++){
    renderStatus.textContent='Loading clip '+(i+1)+' of '+selectedFiles.length+'…';
    video.pause();video.removeAttribute('src');video.load();
@@ -141,7 +148,7 @@ async function renderWebM(){
  }finally{
   video.pause();video.removeAttribute('src');video.load();
   if(musicPreview)musicPreview.pause();
-  if(audioContext){try{await audioContext.close();}catch(_){}audioContext=null;musicSource=null;}
+  // Keep the audio context and media-element source nodes alive so repeat exports work.
   stream.getTracks().forEach(track=>track.stop());
   renderButton.disabled=selectedFiles.length===0;
  }
