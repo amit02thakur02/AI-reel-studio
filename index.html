@@ -275,13 +275,12 @@ async function renderWebM(){
   if(video.readyState>=minimum){cleanup();resolve();}
  });
  try{
-  // Use the original selected files directly. FFmpeg/WASM core import fails
-  // in some Android WebView builds and adds a large memory-heavy download.
-  // Native HTML video decoding is more reliable for standard MP4 (H.264/AAC).
-  currentStage='opening selected clips in the phone video decoder';
-  renderStatus.textContent='Opening selected clips…';
-  exportUrls=urls.slice();
-  if(exportUrls.length!==selectedFiles.length)throw new Error('Some selected clips are no longer available. Please remove and add them again.');
+  // Normalize source clips to browser-friendly MP4/H.264/AAC before decoding.
+  // This handles unsupported HEVC/MOV and unusual MP4 codecs automatically.
+  currentStage='converting clips to MP4 (H.264/AAC)';
+  renderStatus.textContent='Preparing clips for export… first use may download the video converter (about 31 MB). Keep the app open.';
+  exportUrls=await convertClipsForBrowser();
+  if(exportUrls.length!==selectedFiles.length)throw new Error('Not all clips could be converted. Please retry with fewer/shorter clips.');
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
   if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}}
