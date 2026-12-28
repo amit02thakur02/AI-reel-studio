@@ -24,10 +24,21 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 </section>
 <section class="card">
 <h2>02 · Reel preview</h2><div class="preview" id="preview"><div class="empty">Your first selected clip will appear here.</div></div>
+<div id="previewControls" style="display:none;margin-top:10px;background:#202233;border:1px solid var(--line);border-radius:12px;padding:10px">
+ <div class="row" style="align-items:center;gap:8px"><button type="button" id="previewBack" style="width:auto;flex:0 0 76px;margin:0;padding:9px">−10 sec</button><span id="previewClock" class="small" style="flex:1;text-align:center">0:00 / 0:00</span><button type="button" id="previewForward" style="width:auto;flex:0 0 76px;margin:0;padding:9px">+10 sec</button></div>
+ <input id="previewSeek" type="range" min="0" max="1000" value="0" style="width:100%;accent-color:var(--accent);margin-top:8px">
+ <div class="small">Drag the bar to move forward or backward in the video.</div>
+</div>
 <div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="60 seconds" selected>60 seconds · Default</option><option value="ai">Smart highlights · on-device scan</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option></select></div></div>
 <div style="margin-top:12px"><label class="small" for="reelStyle">Video style</label><select id="reelStyle"><option value="natural">Natural · Original colours</option><option value="cinematic">Cinematic · Film look</option><option value="emotional">Emotional · Soft & warm</option><option value="birthday">Birthday celebration · Festive glow</option><option value="vintage">Vintage · Retro look</option></select><p class="small" id="styleDescription">Keep the original look of your clips.</p></div>
 </section>
-<section class="card wide"><h2>03 · Add music & create video</h2><p>Add long or short videos. The app automatically trims each video to fit your selected 15, 30 or 60-second reel length, then mixes your clips and music.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio>
+<section class="card wide"><h2>03 · Add music & create video</h2><p>Add long or short videos. The app automatically trims each video to fit your selected 15, 30 or 60-second reel length, then mixes your clips and music.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls preload="metadata" style="display:none;width:100%;margin-top:10px"></audio>
+<div id="musicTrimPanel" style="display:none;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#202233">
+ <div style="font-weight:700;margin-bottom:8px">✂ Trim music · choose the part to use</div>
+ <div class="row"><div><label class="small" for="musicTrimStart">Start at (seconds)</label><input id="musicTrimStart" type="number" min="0" step="0.1" value="0" style="width:100%;padding:10px;border-radius:10px;background:#151725;color:white;border:1px solid var(--line)"></div><div><label class="small" for="musicTrimEnd">End at (seconds)</label><input id="musicTrimEnd" type="number" min="0" step="0.1" value="0" style="width:100%;padding:10px;border-radius:10px;background:#151725;color:white;border:1px solid var(--line)"></div></div>
+ <div class="row"><button id="previewMusicTrim" type="button" style="margin-top:8px">▶ Preview selected part</button><button id="resetMusicTrim" type="button" style="margin-top:8px;background:#29243b;border:1px solid #65568c">Reset trim</button></div>
+ <p class="small" id="musicTrimInfo">Set the start and end points in seconds.</p>
+</div>
 <button id="availableAudioButton" type="button" style="display:none;background:#29243b;border:1px solid #65568c">♫ Browse available audio</button><div id="availableAudioList" style="display:none;max-height:280px;overflow:auto;margin-top:10px;border:1px solid #38364e;border-radius:12px;padding:8px"></div><div class="row"><div class="status" id="musicStatus">No music added.</div><button type="button" id="removeMusic" style="display:none;max-width:130px;background:#38232e;border:1px solid #85465e">Remove music</button></div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Video conversion runs on this device. Music selection is saved on this device for next time. Local highlight scan scores motion and visual detail to choose more active moments; this is a lightweight on-device heuristic, not semantic AI understanding. Export output is WebM; MP4 export is not included yet.</p></section>
 </main>
 <script>
@@ -44,7 +55,14 @@ function openMusicDB(){return new Promise((resolve,reject)=>{const req=indexedDB
 async function storeMusic(file){const db=await openMusicDB();return new Promise((resolve,reject)=>{const tx=db.transaction(MUSIC_STORE,'readwrite');tx.objectStore(MUSIC_STORE).put({blob:file,name:file.name,type:file.type},'selectedMusic');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});}
 async function readStoredMusic(){const db=await openMusicDB();return new Promise((resolve,reject)=>{const tx=db.transaction(MUSIC_STORE,'readonly');const req=tx.objectStore(MUSIC_STORE).get('selectedMusic');req.onsuccess=()=>{db.close();resolve(req.result||null);};req.onerror=()=>{db.close();reject(req.error);};});}
 async function clearStoredMusic(){const db=await openMusicDB();return new Promise((resolve,reject)=>{const tx=db.transaction(MUSIC_STORE,'readwrite');tx.objectStore(MUSIC_STORE).delete('selectedMusic');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});}
-function applyMusic(blob,name){if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(blob);musicPreview.src=musicUrl;musicPreview.style.display='block';musicStatus.textContent='Music ready: '+name+' · saved on this device.';removeMusic.style.display='block';}
+const musicTrimPanel=document.getElementById('musicTrimPanel'),musicTrimStart=document.getElementById('musicTrimStart'),musicTrimEnd=document.getElementById('musicTrimEnd'),musicTrimInfo=document.getElementById('musicTrimInfo');
+function musicBounds(){const duration=Number.isFinite(musicPreview.duration)?musicPreview.duration:0;let start=Math.max(0,Math.min(duration,Number(musicTrimStart.value)||0));let end=Number(musicTrimEnd.value);if(!Number.isFinite(end)||end<=0||end>duration)end=duration;end=Math.max(start+0.1,Math.min(duration,end));return {start,end,duration};}
+function applyMusic(blob,name){if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(blob);musicPreview.src=musicUrl;musicPreview.style.display='block';musicTrimPanel.style.display='block';musicTrimStart.value='0';musicTrimEnd.value='0';musicStatus.textContent='Music ready: '+name+' · saved on this device.';removeMusic.style.display='block';}
+musicPreview.addEventListener('loadedmetadata',()=>{musicTrimEnd.value=musicPreview.duration.toFixed(1);musicTrimStart.max=musicPreview.duration;musicTrimEnd.max=musicPreview.duration;musicTrimInfo.textContent='Full track: '+musicPreview.duration.toFixed(1)+' seconds. Choose a start and end point.';});
+[musicTrimStart,musicTrimEnd].forEach(el=>el.addEventListener('change',()=>{const b=musicBounds();musicTrimStart.value=b.start.toFixed(1);musicTrimEnd.value=b.end.toFixed(1);musicTrimInfo.textContent='Selected music: '+(b.end-b.start).toFixed(1)+' seconds ('+b.start.toFixed(1)+'s to '+b.end.toFixed(1)+'s).';}));
+document.getElementById('previewMusicTrim').addEventListener('click',async()=>{const b=musicBounds();if(!musicUrl||b.end<=b.start){musicTrimInfo.textContent='Please choose a valid music section.';return;}musicPreview.currentTime=b.start;try{await musicPreview.play();musicTrimInfo.textContent='Previewing selected music section…';}catch(_){musicTrimInfo.textContent='Tap the music player play button to preview.';}});
+musicPreview.addEventListener('timeupdate',()=>{if(!musicPreview.paused&&musicPreview.currentTime>=musicBounds().end){musicPreview.pause();musicPreview.currentTime=musicBounds().start;}});
+document.getElementById('resetMusicTrim').addEventListener('click',()=>{musicTrimStart.value='0';musicTrimEnd.value=Number.isFinite(musicPreview.duration)?musicPreview.duration.toFixed(1):'0';musicTrimInfo.textContent='Using the full music track.';musicPreview.currentTime=0;});
 musicFile.addEventListener('change',async()=>{const f=musicFile.files[0];if(!f)return;applyMusic(f,f.name);try{await storeMusic(f);}catch(e){musicStatus.textContent='Music selected for this session. Device save was unavailable.';}});
 const availableAudioButton=document.getElementById('availableAudioButton'),availableAudioList=document.getElementById('availableAudioList');
 if(window.AndroidAudio){availableAudioButton.style.display='block';}
@@ -73,7 +91,7 @@ availableAudioButton.addEventListener('click',()=>{
  }catch(error){musicStatus.textContent='Could not read the device audio library.';}
 });
 
-removeMusic.addEventListener('click',async()=>{if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=null;musicPreview.pause();musicPreview.removeAttribute('src');musicPreview.style.display='none';musicFile.value='';removeMusic.style.display='none';musicStatus.textContent='Music removed.';try{await clearStoredMusic();}catch(_){}});
+removeMusic.addEventListener('click',async()=>{if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=null;musicPreview.pause();musicPreview.removeAttribute('src');musicPreview.style.display='none';musicTrimPanel.style.display='none';musicFile.value='';removeMusic.style.display='none';musicStatus.textContent='Music removed.';try{await clearStoredMusic();}catch(_){}});
 readStoredMusic().then(saved=>{if(saved&&saved.blob)applyMusic(saved.blob,saved.name||'Saved music');}).catch(()=>{});
 
 const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),clearClips=document.getElementById('clearClips');let urls=[],selectedFiles=[];let ffmpegInstance=null,ffmpegLoadPromise=null,ffmpegWorkerBlobUrl=null,ffmpegAssetBlobUrls=[];
@@ -87,10 +105,20 @@ function refreshClipUI(){
   item.append(thumb,name,remove);clips.append(item);
  });
  if(selectedFiles.length){
-  const pv=document.createElement('video');pv.src=urls[0];pv.controls=true;pv.playsInline=true;preview.replaceChildren(pv);
+  const pv=document.createElement('video');pv.src=urls[0];pv.controls=true;pv.playsInline=true;pv.setAttribute('playsinline','');pv.preload='metadata';pv.style.width='100%';pv.style.maxHeight='520px';preview.replaceChildren(pv);
+  const pc=document.getElementById('previewControls'),seek=document.getElementById('previewSeek'),clock=document.getElementById('previewClock');
+  pc.style.display='block';seek.value='0';clock.textContent='Loading video duration…';
+  const fmt=t=>{if(!Number.isFinite(t))return '0:00';const n=Math.max(0,Math.floor(t));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};
+  const updatePreview=()=>{if(Number.isFinite(pv.duration)&&pv.duration>0){seek.max=String(Math.round(pv.duration*10));seek.value=String(Math.round(pv.currentTime*10));clock.textContent=fmt(pv.currentTime)+' / '+fmt(pv.duration);}};
+  pv.addEventListener('loadedmetadata',updatePreview);pv.addEventListener('timeupdate',updatePreview);pv.addEventListener('durationchange',updatePreview);
+  pv.addEventListener('error',()=>{clock.textContent='Cannot play this file in the browser. Try MP4 (H.264).';});
+  seek.oninput=()=>{if(Number.isFinite(pv.duration))pv.currentTime=Math.min(pv.duration,Number(seek.value)/10);};
+  document.getElementById('previewBack').onclick=()=>{pv.currentTime=Math.max(0,pv.currentTime-10);};
+  document.getElementById('previewForward').onclick=()=>{if(Number.isFinite(pv.duration))pv.currentTime=Math.min(pv.duration,pv.currentTime+10);};
   addMore.style.display='block';clearClips.style.display='block';status.textContent=selectedFiles.length+' video clip(s) added.';
  }else{
   preview.innerHTML='<div class="empty">Your selected video clips will appear here.</div>';
+  document.getElementById('previewControls').style.display='none';
   addMore.style.display='none';clearClips.style.display='none';status.textContent='No clips selected yet. You can add more videos anytime.';
  }
  renderButton.disabled=selectedFiles.length===0;
@@ -237,7 +265,7 @@ async function renderWebM(){
   if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}}
   await audioContext.resume();
   if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}
-  if(musicUrl){musicPreview.loop=true;musicPreview.currentTime=0;}
+  if(musicUrl){const bounds=musicBounds();musicPreview.loop=false;musicPreview.currentTime=bounds.start;}
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   currentStage='starting browser video recorder';
   recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});
@@ -245,6 +273,7 @@ async function renderWebM(){
   // Start capture before drawing the first montage frame; otherwise the browser
   // may stop with no recorded chunks after the final frame.
   recorder.start(1000);
+  if(musicUrl){const bounds=musicBounds();musicPreview.ontimeupdate=()=>{if(!musicPreview.paused&&musicPreview.currentTime>=bounds.end)musicPreview.currentTime=bounds.start;};try{await musicPreview.play();}catch(_){renderStatus.textContent='Music playback could not start; continuing with original clip audio.';}}
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
@@ -404,7 +433,7 @@ async function renderWebM(){
   renderStatus.textContent='Export failed during '+currentStage+': '+detail+'. Try fewer/shorter clips and keep the app in the foreground.';
  }finally{
   if(video){video.pause();video.removeAttribute('src');video.load();}
-  if(musicPreview)musicPreview.pause();
+  if(musicPreview){musicPreview.pause();musicPreview.ontimeupdate=null;}
   // Keep the audio context and media-element source nodes alive so repeat exports work.
   stream.getTracks().forEach(track=>track.stop());
   exportUrls.forEach(url=>URL.revokeObjectURL(url));
