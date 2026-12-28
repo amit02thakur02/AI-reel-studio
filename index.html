@@ -18,7 +18,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <main>
 <section class="card">
 <h2>01 · Add your clips</h2>
-<label class="upload"><div style="font-size:30px">＋</div><strong>Choose video clips</strong><span class="small">MP4, MOV or WebM · select multiple files</span><input id="files" type="file" accept="video/*" multiple></label>
+<label class="upload"><div style="font-size:30px">＋</div><strong>Choose video clips</strong><span class="small">MP4, MOV, MKV, AVI, WebM, 3GP, MTS and more · select multiple files</span><input id="files" type="file" accept="video/*,.mkv,.avi,.mov,.wmv,.flv,.m4v,.3gp,.ts,.mts,.m2ts,.mpg,.mpeg,.vob,.ogv,.3g2,.asf,.divx,.mxf,.hevc" multiple></label>
 <button type="button" id="addMore" style="display:none;background:#29243b;border:1px solid #65568c">＋ Add more videos</button>
 <div class="clips" id="clips"></div><div class="status" id="uploadStatus">No clips selected yet. You can add more videos anytime.</div>
 </section>
@@ -26,7 +26,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <h2>02 · Reel preview</h2><div class="preview" id="preview"><div class="empty">Your first selected clip will appear here.</div></div>
 <div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option>Auto · up to 30 seconds</option><option>15 seconds</option><option>30 seconds</option><option>60 seconds</option></select></div></div>
 </section>
-<section class="card wide"><h2>03 · Add music & create video</h2><p>Add your clips, optionally add music, then create and download your video.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio><div class="status" id="musicStatus">No music added.</div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Output is WebM. Uploaded music is mixed into the export. AI effects and MP4 export are not included yet.</p></section>
+<section class="card wide"><h2>03 · Add music & create video</h2><p>Add your clips, optionally add music, then create and download your video.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio><div class="status" id="musicStatus">No music added.</div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Many video formats are converted on this device to H.264 before editing. First conversion needs a one-time ~31 MB engine download. Export output is WebM; uploaded music is mixed in. AI effects and MP4 export are not included yet.</p></section>
 </main>
 <script>
 let deferredInstallPrompt=null;let renderVideoElement=null;
@@ -36,10 +36,72 @@ installButton.addEventListener('click',async()=>{if(!deferredInstallPrompt){inst
 window.addEventListener('appinstalled',()=>{installStatus.textContent='AI Reel Studio installed successfully.';installButton.style.display='none';});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{installStatus.textContent='Offline support could not be enabled in this browser.';}));}
 const musicFile=document.getElementById('musicFile'),musicPreview=document.getElementById('musicPreview'),musicStatus=document.getElementById('musicStatus');let musicUrl=null,audioContext=null,musicSource=null,videoSource=null,mixedAudio=null;musicFile.addEventListener('change',()=>{const f=musicFile.files[0];if(!f)return;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(f);musicPreview.src=musicUrl;musicPreview.style.display='block';musicStatus.textContent='Music added: '+f.name+' · Preview available.';});
-const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus');let urls=[],selectedFiles=[];
+const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus');let urls=[],selectedFiles=[];let ffmpegInstance=null,ffmpegLoadPromise=null,ffmpegWorkerBlobUrl=null;
 addMore.addEventListener('click',()=>input.click());
-input.addEventListener('change',()=>{const incoming=[...input.files].filter(f=>f.type.startsWith('video/'));if(!incoming.length)return;const firstClip=selectedFiles.length===0;selectedFiles.push(...incoming);incoming.forEach(f=>{const u=URL.createObjectURL(f);urls.push(u);const item=document.createElement('div');item.className='clip';const v=document.createElement('video');v.src=u;v.muted=true;v.playsInline=true;const s=document.createElement('span');s.textContent=selectedFiles.length-incoming.length+1+'. '+f.name;item.append(v,s);clips.append(item);if(firstClip&&item===clips.firstElementChild){const pv=document.createElement('video');pv.src=u;pv.controls=true;pv.playsInline=true;preview.replaceChildren(pv);}});addMore.style.display='block';status.textContent=selectedFiles.length+' video clip(s) added.';renderButton.disabled=selectedFiles.length===0;input.value=''});
+input.addEventListener('change',()=>{const supportedExt=/\.(mp4|m4v|mov|mkv|avi|wmv|flv|webm|3gp|3g2|ts|mts|m2ts|mpg|mpeg|vob|ogv|asf|divx|hevc)$/i;const incoming=[...input.files].filter(f=>f.type.startsWith('video/')||supportedExt.test(f.name));if(!incoming.length)return;const firstClip=selectedFiles.length===0;selectedFiles.push(...incoming);incoming.forEach(f=>{const u=URL.createObjectURL(f);urls.push(u);const item=document.createElement('div');item.className='clip';const v=document.createElement('video');v.src=u;v.muted=true;v.playsInline=true;const s=document.createElement('span');s.textContent=selectedFiles.length-incoming.length+1+'. '+f.name;item.append(v,s);clips.append(item);if(firstClip&&item===clips.firstElementChild){const pv=document.createElement('video');pv.src=u;pv.controls=true;pv.playsInline=true;preview.replaceChildren(pv);}});addMore.style.display='block';status.textContent=selectedFiles.length+' video clip(s) added.';renderButton.disabled=selectedFiles.length===0;input.value=''});
 document.getElementById('ratio').addEventListener('change',e=>{const v=preview.querySelector('video');if(!v)return;v.style.aspectRatio=e.target.value==='9:16'?'9 / 16':e.target.value==='4:5'?'4 / 5':'16 / 9';v.style.width=e.target.value==='16:9'?'100%':'auto';v.style.height='auto';v.style.maxHeight='520px'});
+async function loadFFmpegEngine(){
+ if(ffmpegInstance)return ffmpegInstance;
+ if(ffmpegLoadPromise)return ffmpegLoadPromise;
+ ffmpegLoadPromise=(async()=>{
+  renderStatus.textContent='Loading video converter… first-time download is about 31 MB.';
+  if(!window.FFmpegWASM){
+   await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.min.js';
+    script.onload=resolve;script.onerror=()=>reject(new Error('Could not download the video converter. Check your internet connection and retry.'));
+    document.head.appendChild(script);
+   });
+  }
+  if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg)throw new Error('Video converter did not initialize. Please refresh the app and retry.');
+  const FFmpegClass=window.FFmpegWASM.FFmpeg;
+  const engine=new FFmpegClass();
+  const workerChunk='https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js';
+  ffmpegWorkerBlobUrl=URL.createObjectURL(new Blob(['importScripts("'+workerChunk+'");'],{type:'text/javascript'}));
+  const coreBase='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
+  const fetchAsBlobURL=async(url,type)=>{
+   const response=await fetch(url);
+   if(!response.ok)throw new Error('Could not download a converter component ('+response.status+').');
+   return URL.createObjectURL(new Blob([await response.arrayBuffer()],{type}));
+  };
+  renderStatus.textContent='Downloading converter engine… keep the app open.';
+  const coreURL=await fetchAsBlobURL(coreBase+'/ffmpeg-core.js','text/javascript');
+  const wasmURL=await fetchAsBlobURL(coreBase+'/ffmpeg-core.wasm','application/wasm');
+  try{await engine.load({classWorkerURL:ffmpegWorkerBlobUrl,coreURL,wasmURL});}
+  finally{URL.revokeObjectURL(coreURL);URL.revokeObjectURL(wasmURL);}
+  ffmpegInstance=engine;
+  return engine;
+ })().catch(error=>{ffmpegLoadPromise=null;throw error;});
+ return ffmpegLoadPromise;
+}
+async function convertClipsForBrowser(){
+ const engine=await loadFFmpegEngine();
+ const convertedUrls=[];
+ const total=selectedFiles.length;
+ for(let i=0;i<total;i++){
+  const file=selectedFiles[i];
+  const ext=(file.name.match(/\.([a-z0-9]{1,8})$/i)||[])[1]||'bin';
+  const inputName='akshat_input_'+i+'.'+ext.toLowerCase();
+  const outputName='akshat_output_'+i+'.mp4';
+  renderStatus.textContent='Converting '+file.name+' ('+(i+1)+' of '+total+')…';
+  try{
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   await engine.writeFile(inputName,bytes);
+   const exitCode=await engine.exec(['-hide_banner','-i',inputName,'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','ultrafast','-crf','26','-pix_fmt','yuv420p','-threads','1','-c:a','aac','-b:a','128k','-movflags','+faststart',outputName]);
+   if(exitCode!==0)throw new Error('This file uses a codec or container the converter cannot read.');
+   const data=await engine.readFile(outputName);
+   if(!data||!data.length)throw new Error('The converter returned an empty video.');
+   convertedUrls.push(URL.createObjectURL(new Blob([data],{type:'video/mp4'})));
+  }catch(error){
+   convertedUrls.forEach(URL.revokeObjectURL);
+   throw new Error('Could not convert "'+file.name+'". '+(error&&error.message?error.message:'Unsupported or damaged video.'));
+  }finally{
+   try{await engine.deleteFile(inputName);}catch(_){}
+   try{await engine.deleteFile(outputName);}catch(_){}
+  }
+ }
+ return convertedUrls;
+}
 async function renderWebM(){
  if(!selectedFiles.length)return;
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){
@@ -47,7 +109,7 @@ async function renderWebM(){
   return;
  }
  renderButton.disabled=true;downloadReel.hidden=true;
- renderStatus.textContent='Preparing video…';
+ renderStatus.textContent='Preparing video converter…';
  const canvas=document.createElement('canvas');
  const ratio=document.getElementById('ratio').value;
  canvas.width=ratio==='16:9'?1280:720;
@@ -63,7 +125,7 @@ async function renderWebM(){
   renderStatus.textContent='This browser cannot create WebM files. Please use the latest Google Chrome.';
   renderButton.disabled=false;return;
  }
- let recorder=null,stopped=null,rendered=0;
+ let recorder=null,stopped=null,rendered=0,exportUrls=[];
  const chunks=[];
  let activeClipName='selected video';
  const decodeError=()=>{
@@ -106,7 +168,7 @@ async function renderWebM(){
    activeClipName=selectedFiles[i].name;
    renderStatus.textContent='Checking '+activeClipName+' ('+(i+1)+' of '+selectedFiles.length+')…';
    video.pause();video.removeAttribute('src');video.load();
-   video.src=urls[i];video.load();
+   video.src=exportUrls[i];video.load();
    await waitForReadyState(1,'loadedmetadata');
    if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error('Clip '+(i+1)+' has an unsupported or unreadable duration.');
    await waitForReadyState(2,'loadeddata');
