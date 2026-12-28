@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10111b"><title>AI Reel Studio by Akshat</title>
+<meta name="theme-color" content="#10111b"><meta name="description" content="Create and export reels from your videos."><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.svg"><title>AI Reel Studio by Akshat</title>
 <style>
 :root{color-scheme:dark;--bg:#10111b;--panel:#191b29;--muted:#9ca3b8;--line:#2d3043;--accent:#a78bfa;--pink:#f472b6}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -10%,#33234b 0,transparent 35%),var(--bg);color:#f7f5ff;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
@@ -14,7 +14,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 @media(min-width:760px){main{grid-template-columns:1.05fr .95fr}.wide{grid-column:1/-1}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body>
-<header><div class="brand">AKSHAT <b>CREATIVE LAB</b></div><h1>AI Reel Studio <span style="color:#d8b4fe">by Akshat</span></h1><p>Turn your clips into a polished vertical reel. Your selected videos stay on this device in this prototype.</p></header>
+<header><div class="brand">AKSHAT <b>CREATIVE LAB</b></div><button id="installApp" type="button" style="display:none;max-width:220px;margin-top:12px">＋ Install App</button><div class="status" id="installStatus" aria-live="polite"></div><h1>AI Reel Studio <span style="color:#d8b4fe">by Akshat</span></h1><p>Turn your clips into a polished vertical reel. Your selected videos stay on this device in this prototype.</p></header>
 <main>
 <section class="card">
 <h2>01 · Add your clips</h2>
@@ -45,6 +45,12 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 </section>
 </main>
 <script>
+let deferredInstallPrompt=null;
+const installButton=document.getElementById('installApp'),installStatus=document.getElementById('installStatus');
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstallPrompt=event;installButton.style.display='block';installStatus.textContent='Install this app on your phone.';});
+installButton.addEventListener('click',async()=>{if(!deferredInstallPrompt){installStatus.textContent='Chrome menu ⋮ खोलें और “Install app” या “Add to Home screen” चुनें.';return;}deferredInstallPrompt.prompt();const choice=await deferredInstallPrompt.userChoice;installStatus.textContent=choice.outcome==='accepted'?'Install request accepted.':'Install cancelled.';deferredInstallPrompt=null;installButton.style.display='none';});
+window.addEventListener('appinstalled',()=>{installStatus.textContent='AI Reel Studio installed successfully.';installButton.style.display='none';});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{installStatus.textContent='Offline support could not be enabled in this browser.';}));}
 const musicChoice=document.getElementById('music'),ownMusicBox=document.getElementById('ownMusicBox'),musicFile=document.getElementById('musicFile'),musicPreview=document.getElementById('musicPreview'),musicStatus=document.getElementById('musicStatus');let musicUrl=null;musicChoice.addEventListener('change',()=>{ownMusicBox.style.display=musicChoice.value==='own'?'block':'none';if(musicChoice.value!=='own'){musicPreview.pause();musicPreview.style.display='none';}});musicFile.addEventListener('change',()=>{const f=musicFile.files[0];if(!f)return;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(f);musicPreview.src=musicUrl;musicPreview.style.display='block';musicStatus.textContent='Selected: '+f.name+' · Preview available.';});
 const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),analyze=document.getElementById('analyze'),processStatus=document.getElementById('processStatus');let urls=[],selectedFiles=[];
 addMore.addEventListener('click',()=>input.click());
