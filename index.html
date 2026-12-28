@@ -548,10 +548,16 @@ async function renderWebM(){
      try{
       if(video.error)throw decodeError();
       const now=performance.now(),delta=Math.min(0.1,Math.max(0,(now-lastRenderTick)/1000));lastRenderTick=now;
-      const frameReady=video.readyState>=2&&!video.seeking&&!video.paused;
-      // Count only time in which the decoder is actually presenting frames.
-      // This prevents a slow phone decoder from cutting to the next scene while
-      // the current frame is still buffering, which looked like a pause/freeze.
+      // Fast playback can consume the available tail of a source clip before
+      // the output shot duration is complete. Restart that excerpt instead of
+      // waiting forever on an ended/paused media element.
+      if(video.ended&&activeRenderSeconds<shot.outLen){
+       video.currentTime=Math.min(shot.start,Math.max(0,video.duration-0.1));
+       video.play().catch(()=>{});
+      }
+      const frameReady=video.readyState>=2&&!video.seeking&&(!video.paused||video.ended);
+      // Count only time in which the decoder is presenting frames, or the
+      // final frame while a short source excerpt is being restarted.
       if(frameReady)activeRenderSeconds+=delta;
       const rampProgress=Math.min(1,Math.max(0,activeRenderSeconds/Math.max(.01,shot.outLen)));
       if(selectedEffects.motion==='slow-fast')video.playbackRate=0.55+1.25*rampProgress;
