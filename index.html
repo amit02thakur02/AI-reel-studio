@@ -65,7 +65,7 @@ installButton.addEventListener('click',async()=>{if(!deferredInstallPrompt){inst
 window.addEventListener('appinstalled',()=>{installStatus.textContent='AI Reel Studio installed successfully.';installButton.style.display='none';});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{installStatus.textContent='Offline support could not be enabled in this browser.';}));}
 const musicFile=document.getElementById('musicFile'),musicPreview=document.getElementById('musicPreview'),musicStatus=document.getElementById('musicStatus'),removeMusic=document.getElementById('removeMusic');
-let musicUrl=null,audioContext=null,musicSource=null,mixedAudio=null;
+let musicUrl=null,audioContext=null,musicSource=null,mixedAudio=null,audioAnalyser=null,analyserData=null;
 const MUSIC_DB='akshat-reel-studio-local',MUSIC_STORE='assets';
 function openMusicDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(MUSIC_DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(MUSIC_STORE))req.result.createObjectStore(MUSIC_STORE);};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function storeMusic(file){const db=await openMusicDB();return new Promise((resolve,reject)=>{const tx=db.transaction(MUSIC_STORE,'readwrite');tx.objectStore(MUSIC_STORE).put({blob:file,name:file.name,type:file.type},'selectedMusic');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});}
@@ -386,9 +386,9 @@ async function renderWebM(){
   }
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
-  if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}}
+  if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();audioAnalyser=audioContext.createAnalyser();audioAnalyser.fftSize=256;analyserData=new Uint8Array(audioAnalyser.frequencyBinCount);if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioAnalyser);audioAnalyser.connect(mixedAudio);audioAnalyser.connect(audioContext.destination);}}
   await audioContext.resume();
-  if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}
+  if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioAnalyser);audioAnalyser.connect(mixedAudio);audioAnalyser.connect(audioContext.destination);}
   if(musicUrl){const bounds=musicBounds();musicPreview.loop=false;musicPreview.pause();musicPreview.currentTime=bounds.start;if(Math.abs(musicPreview.currentTime-bounds.start)>0.05)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Could not seek to selected music section.')),5000);musicPreview.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});});}
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   currentStage='starting browser video recorder';
@@ -513,6 +513,7 @@ async function renderWebM(){
     else if(motion==='pan')zoom+=strength*0.55;
     else if(motion==='shake')zoom+=strength*0.65;
     else zoom+=progress*strength*0.45;
+    if(syncMode.value==='beat'&&audioAnalyser&&analyserData){audioAnalyser.getByteFrequencyData(analyserData);let energy=0;for(let i=0;i<analyserData.length;i++)energy+=analyserData[i];const pulse=energy/Math.max(1,analyserData.length)/255;zoom+=pulse*strength*0.22;}
     const scale=Math.max(canvas.width/vw,canvas.height/vh)*zoom;
     let dx=(canvas.width-vw*scale)/2,dy=(canvas.height-vh*scale)/2;
     if(motion==='pan'){dx+=Math.sin(progress*Math.PI*2)*canvas.width*0.035;dy+=Math.cos(progress*Math.PI)*canvas.height*0.018;}
