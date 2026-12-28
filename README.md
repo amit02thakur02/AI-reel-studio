@@ -3,7 +3,7 @@
 A mobile-first, browser-based reel maker prototype. The project is separate from Global Market AI.
 
 ## Current prototype
-- Multi-video selection (up to 10 clips)
+- Multi-video selection
 - Local clip list and first-clip preview
 - Browser-based sequential clip rendering to a downloadable WebM file (video track only; no audio mixing yet)
 - Portrait 9:16, social 4:5 and landscape 16:9 preview framing
