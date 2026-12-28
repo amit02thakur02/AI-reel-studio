@@ -47,7 +47,7 @@ class MainActivity : Activity() {
             if (!hasAudioPermission()) return "[]"
             val result = JSONArray()
             val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.SIZE)
+            val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.MIME_TYPE)
             val sort = MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC"
             val cursor: Cursor? = contentResolver.query(collection, projection, MediaStore.Audio.Media.IS_MUSIC + "!=0", null, sort)
             cursor?.use {
@@ -56,6 +56,7 @@ class MainActivity : Activity() {
                 val artistCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                 val durationCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val sizeCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                val mimeCol = it.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
                 while (it.moveToNext()) {
                     val id = it.getLong(idCol)
                     val item = JSONObject()
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
                     item.put("artist", it.getString(artistCol) ?: "Unknown artist")
                     item.put("duration", it.getLong(durationCol))
                     item.put("size", it.getLong(sizeCol))
+                    item.put("mime", it.getString(mimeCol) ?: "audio/mpeg")
                     result.put(item)
                 }
             }
