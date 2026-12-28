@@ -275,10 +275,19 @@ async function renderWebM(){
    }
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
-  const totalOut=shotPlan.reduce((n,x)=>n+x.outLen,0);
-  const scaleTarget=target/totalOut;
+  // Interleave sources so the reel keeps changing scenes instead of showing
+  // all excerpts from one source before moving to the next.
+  const bySource=Array.from({length:selectedFiles.length},(_,sourceIndex)=>shotPlan.filter(shot=>shot.sourceIndex===sourceIndex));
+  const interleaved=[];
+  for(let round=0;round<shotsPerSource;round++){
+   for(let sourceIndex=0;sourceIndex<bySource.length;sourceIndex++){
+    if(bySource[sourceIndex][round])interleaved.push(bySource[sourceIndex][round]);
+   }
+  }
+  shotPlan.splice(0,shotPlan.length,...interleaved);
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
    const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
+   const playbackSpeed=[1.18,1.32,1.42,1.24][shotIndex%4];
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
@@ -292,7 +301,7 @@ async function renderWebM(){
     const ready=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(decodeError());};
     video.addEventListener('seeked',ready,{once:true});video.addEventListener('error',fail,{once:true});video.currentTime=Math.min(shot.start,Math.max(0,video.duration-0.1));
    });
-   video.playbackRate=1.16;
+   video.playbackRate=playbackSpeed;
    try{await video.play();}catch(e){if(video.error)throw decodeError();throw new Error('Phone could not start '+activeClipName+'. Try MP4 (H.264/AAC).');}
    const frameDeadline=Date.now()+15000;
    while((video.readyState<2||!video.videoWidth||!video.videoHeight)&&Date.now()<frameDeadline){if(video.error)throw decodeError();await new Promise(resolve=>setTimeout(resolve,100));}
@@ -301,7 +310,7 @@ async function renderWebM(){
    const drawFrame=()=>{
     const vw=video.videoWidth,vh=video.videoHeight;
     const progress=Math.min(1,Math.max(0,(video.currentTime-shot.start)/Math.max(0.1,shot.sourceLen)));
-    const zoom=1.035+progress*0.045;
+    const zoom=1.045+progress*0.085;
     const scale=Math.max(canvas.width/vw,canvas.height/vh)*zoom;
     const dw=vw*scale,dh=vh*scale;
     const style=document.getElementById('reelStyle').value;
@@ -328,7 +337,7 @@ async function renderWebM(){
       if(video.error)throw decodeError();
       drawFrame();
       const elapsed=Math.max(0,video.currentTime-clipStart);
-      const outputElapsed=Math.min(shot.outLen,elapsed/1.16);
+      const outputElapsed=Math.min(shot.outLen,elapsed/playbackSpeed);
       renderStatus.textContent='Making quick-cut reel · '+Math.min(100,Math.round(((rendered+outputElapsed)/target)*100))+'%';
       if(video.ended||elapsed>=shot.sourceLen){video.pause();resolve();return;}
       frameId=requestAnimationFrame(tick);
