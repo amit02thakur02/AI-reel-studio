@@ -196,72 +196,76 @@ async function loadFFmpegEngine(){
  if(ffmpegInstance)return ffmpegInstance;
  if(ffmpegLoadPromise)return ffmpegLoadPromise;
  ffmpegLoadPromise=(async()=>{
-  renderStatus.textContent='Loading video converter… first-time download is about 31 MB.';
-  const scriptUrls=[
-   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.min.js',
-   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.min.js'
-  ];
-  if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg){
-   let scriptError=null;
-   for(const src of scriptUrls){
-    try{
-     await new Promise((resolve,reject)=>{
-      const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=()=>{script.remove();reject(new Error('Could not load '+src));};document.head.appendChild(script);
-     });
-     if(window.FFmpegWASM&&window.FFmpegWASM.FFmpeg)break;
-    }catch(error){scriptError=error;}
-   }
-   if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg)throw new Error('FFmpeg library download failed. Check internet access and retry. '+(scriptError?scriptError.message:''));
-  }
-  const FFmpegClass=window.FFmpegWASM.FFmpeg;
-  const coreBases=[
-   'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd',
-   'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd'
-  ];
-  const workerUrls=[
-   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd/814.ffmpeg.js',
-   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/umd/814.ffmpeg.js'
+  renderStatus.textContent='Loading secure video converter… first-time download is about 31 MB.';
+  const bases=[
+   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.6/dist/umd',
+   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/umd'
   ];
   let lastError=null;
-  for(const workerUrl of workerUrls){
-   let workerBlobUrl=null,workerKept=false;
+  for(const base of bases){
+   let workerBlobUrl=null,wrapperBlobUrl=null,coreBlobUrl=null,wasmBlobUrl=null,engine=null,scriptNode=null;
    try{
-    const workerResponse=await fetch(workerUrl,{cache:'no-cache'});
-    if(!workerResponse.ok)throw new Error('Worker download failed ('+workerResponse.status+').');
-    workerBlobUrl=URL.createObjectURL(new Blob([await workerResponse.arrayBuffer()],{type:'text/javascript'}));
-    for(const coreBase of coreBases){
-     let coreBlobUrl=null,wasmBlobUrl=null,assetsKept=false;
-     const engine=new FFmpegClass();
-     try{
-      renderStatus.textContent='Preparing secure video converter…';
-      const [coreResponse,wasmResponse]=await Promise.all([
-       fetch(coreBase+'/ffmpeg-core.js',{cache:'no-cache'}),
-       fetch(coreBase+'/ffmpeg-core.wasm',{cache:'no-cache'})
-      ]);
-      if(!coreResponse.ok||!wasmResponse.ok)throw new Error('Converter files could not be downloaded from '+new URL(coreBase).host+'.');
-      const coreType=coreResponse.headers.get('content-type')||'';
-      const wasmType=wasmResponse.headers.get('content-type')||'';
-      if(coreType.includes('text/html')||wasmType.includes('text/html'))throw new Error('CDN returned an HTML error page instead of converter files.');
-      coreBlobUrl=URL.createObjectURL(new Blob([await coreResponse.arrayBuffer()],{type:'text/javascript'}));
-      wasmBlobUrl=URL.createObjectURL(new Blob([await wasmResponse.arrayBuffer()],{type:'application/wasm'}));
-      await engine.load({classWorkerURL:workerBlobUrl,coreURL:coreBlobUrl,wasmURL:wasmBlobUrl});
-      engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
-      ffmpegInstance=engine;
-      ffmpegWorkerBlobUrl=workerBlobUrl;
-      ffmpegAssetBlobUrls.push(coreBlobUrl,wasmBlobUrl);
-      assetsKept=true;workerKept=true;
-      return engine;
-     }catch(error){
-      lastError=error;
-      try{engine.terminate();}catch(_){}
-     }finally{
-      if(!assetsKept){if(coreBlobUrl)URL.revokeObjectURL(coreBlobUrl);if(wasmBlobUrl)URL.revokeObjectURL(wasmBlobUrl);}
-     }
+    renderStatus.textContent='Preparing same-origin video worker…';
+    const [workerResponse,wrapperResponse]=await Promise.all([
+     fetch(base+'/814.ffmpeg.js',{cache:'no-cache'}),
+     fetch(base+'/ffmpeg.js',{cache:'no-cache'})
+    ]);
+    if(!workerResponse.ok||!wrapperResponse.ok)throw new Error('FFmpeg worker package download failed from '+new URL(base).host+'.');
+    const workerSource=await workerResponse.text();
+    let wrapperSource=await wrapperResponse.text();
+    const workerNeedle='new Worker(new URL(e.p+e.u(814),e.b),{type:void 0})';
+    const workerNeedleSpaced='new Worker(new URL(e.p + e.u(814), e.b), { type: void 0 })';
+    workerBlobUrl=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
+    if(wrapperSource.includes(workerNeedle)){
+     wrapperSource=wrapperSource.replace(workerNeedle,'new Worker('+JSON.stringify(workerBlobUrl)+',{type:void 0})');
+    }else if(wrapperSource.includes(workerNeedleSpaced)){
+     wrapperSource=wrapperSource.replace(workerNeedleSpaced,'new Worker('+JSON.stringify(workerBlobUrl)+',{type:void 0})');
+    }else{
+     throw new Error('This FFmpeg wrapper build has an unexpected worker loader; safe patch was not applied.');
     }
-   }catch(error){lastError=error;}
-   finally{if(workerBlobUrl&&!workerKept)URL.revokeObjectURL(workerBlobUrl);}
+    wrapperBlobUrl=URL.createObjectURL(new Blob([wrapperSource],{type:'text/javascript'}));
+    if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg){
+     await new Promise((resolve,reject)=>{
+      scriptNode=document.createElement('script');
+      scriptNode.src=wrapperBlobUrl;
+      scriptNode.onload=resolve;
+      scriptNode.onerror=()=>reject(new Error('Patched FFmpeg wrapper could not be loaded.'));
+      document.head.appendChild(scriptNode);
+     });
+    }
+    if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg)throw new Error('FFmpeg wrapper did not expose its API.');
+    const FFmpegClass=window.FFmpegWASM.FFmpeg;
+    renderStatus.textContent='Preparing H.264/AAC converter core…';
+    const coreBase='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
+    const [coreResponse,wasmResponse]=await Promise.all([
+     fetch(coreBase+'/ffmpeg-core.js',{cache:'no-cache'}),
+     fetch(coreBase+'/ffmpeg-core.wasm',{cache:'no-cache'})
+    ]);
+    if(!coreResponse.ok||!wasmResponse.ok)throw new Error('FFmpeg core files could not be downloaded.');
+    const coreType=coreResponse.headers.get('content-type')||'';
+    const wasmType=wasmResponse.headers.get('content-type')||'';
+    if(coreType.includes('text/html')||wasmType.includes('text/html'))throw new Error('CDN returned an HTML error page instead of FFmpeg core files.');
+    coreBlobUrl=URL.createObjectURL(new Blob([await coreResponse.arrayBuffer()],{type:'text/javascript'}));
+    wasmBlobUrl=URL.createObjectURL(new Blob([await wasmResponse.arrayBuffer()],{type:'application/wasm'}));
+    engine=new FFmpegClass();
+    await engine.load({coreURL:coreBlobUrl,wasmURL:wasmBlobUrl});
+    engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
+    ffmpegInstance=engine;
+    ffmpegWorkerBlobUrl=workerBlobUrl;
+    ffmpegAssetBlobUrls.push(wrapperBlobUrl,coreBlobUrl,wasmBlobUrl);
+    workerBlobUrl=null;wrapperBlobUrl=null;coreBlobUrl=null;wasmBlobUrl=null;
+    return engine;
+   }catch(error){
+    lastError=error;
+    if(engine){try{engine.terminate();}catch(_){}}
+    if(scriptNode){try{scriptNode.remove();}catch(_){}}
+    if(workerBlobUrl)URL.revokeObjectURL(workerBlobUrl);
+    if(wrapperBlobUrl)URL.revokeObjectURL(wrapperBlobUrl);
+    if(coreBlobUrl)URL.revokeObjectURL(coreBlobUrl);
+    if(wasmBlobUrl)URL.revokeObjectURL(wasmBlobUrl);
+   }
   }
-  throw new Error('Video converter could not start. '+(lastError&&lastError.message?lastError.message:String(lastError||'Worker/core initialization failed'))+'. This build uses the stable FFmpeg 0.12.6 runtime.');
+  throw new Error('Video converter could not start. '+(lastError&&lastError.message?lastError.message:String(lastError||'FFmpeg initialization failed'))+'. The worker is now patched to a same-origin Blob URL.');
  })().catch(error=>{ffmpegLoadPromise=null;throw error;});
  return ffmpegLoadPromise;
 }
