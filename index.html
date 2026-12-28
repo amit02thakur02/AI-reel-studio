@@ -185,18 +185,14 @@ async function loadFFmpegEngine(){
   if(!workerResponse.ok)throw new Error('Could not download the video worker ('+workerResponse.status+').');
   ffmpegWorkerBlobUrl=URL.createObjectURL(new Blob([await workerResponse.arrayBuffer()],{type:'text/javascript'}));
   const coreBase='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
-  const fetchAsBlobURL=async(url,type)=>{
-   const response=await fetch(url);
-   if(!response.ok)throw new Error('Could not download a converter component ('+response.status+').');
-   return URL.createObjectURL(new Blob([await response.arrayBuffer()],{type}));
-  };
-  renderStatus.textContent='Downloading converter engine… keep the app open.';
-  const coreURL=await fetchAsBlobURL(coreBase+'/ffmpeg-core.js','text/javascript');
-  const wasmURL=await fetchAsBlobURL(coreBase+'/ffmpeg-core.wasm','application/wasm');
-  // FFmpeg's worker can import the core script after load() has resolved on some
-  // Android WebView/Chrome builds. Keep these blob URLs alive for the lifetime
-  // of the page instead of revoking them immediately after engine.load().
-  ffmpegAssetBlobUrls.push(coreURL,wasmURL);
+  // IMPORTANT: keep coreURL as an absolute HTTPS URL. In the UMD worker,
+  // FFmpeg first uses importScripts() and then dynamic import() as a fallback.
+  // Passing a blob: URL here can fail with "failed to import ffmpeg-core.js"
+  // on Android Chrome/WebView because the worker cannot resolve that module.
+  // jsDelivr serves these assets with CORS enabled; use the CDN URLs directly.
+  const coreURL=coreBase+'/ffmpeg-core.js';
+  const wasmURL=coreBase+'/ffmpeg-core.wasm';
+  renderStatus.textContent='Loading converter engine… keep the app open.';
   await engine.load({classWorkerURL:ffmpegWorkerBlobUrl,coreURL,wasmURL});
   engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
   ffmpegInstance=engine;
