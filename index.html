@@ -26,23 +26,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <h2>02 · Reel preview</h2><div class="preview" id="preview"><div class="empty">Your first selected clip will appear here.</div></div>
 <div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option>Auto · up to 30 seconds</option><option>15 seconds</option><option>30 seconds</option><option>60 seconds</option></select></div></div>
 </section>
-<section class="card wide">
-<h2>03 · AI enhancement studio</h2><p>Choose the finishing style. These are the planned editing controls for the first build.</p>
-<div class="grid">
-<label class="toggle"><span>✨ Beautify / skin-friendly look</span><input type="checkbox" id="beautify" checked></label>
-<label class="toggle"><span>📸 Auto portrait framing</span><input type="checkbox" id="portrait" checked></label>
-<label class="toggle"><span>🎬 Auto cinematic look</span><input type="checkbox" id="cinematic" checked></label>
-<label class="toggle"><span>🔍 Video quality improvement</span><input type="checkbox" id="quality" checked></label>
-<label class="toggle"><span>🎨 Auto colour correction</span><input type="checkbox" id="color" checked></label>
-<label class="toggle"><span>⚡ Smart cuts & transitions</span><input type="checkbox" id="cuts" checked></label>
-<label class="toggle"><span>🎵 Beat-sync music</span><input type="checkbox" id="beats" checked></label>
-<label class="toggle"><span>💬 Auto captions</span><input type="checkbox" id="captions"></label>
-</div>
-<div style="margin-top:14px"><label class="small" for="music">Music selection</label><select id="music"><option value="ai">AI chooses a suitable track</option><option value="own">I'll add my own music</option><option value="none">No background music</option></select>
-<div id="ownMusicBox" style="display:none;margin-top:10px"><label class="upload" style="padding:14px"><strong>＋ Add your music / song</strong><span class="small">MP3, M4A, WAV or AAC</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio><div class="status" id="musicStatus">Choose an audio file from your device.</div></div></div>
-<button id="analyze" disabled>Analyze my clips</button><button id="renderReel" type="button" disabled style="background:linear-gradient(100deg,#0f766e,#0891b2)">Render reel · WebM</button><div class="status" id="renderStatus">Select clips to enable video export.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">Download rendered reel</a><div class="status" id="processStatus">Select video clips to begin.</div>
-<p class="small">Prototype stage: clip selection and preview work. AI scene analysis, face-aware framing, enhancement and final MP4 export are being built next; no finished video is generated yet.</p>
-</section>
+<section class="card wide"><h2>03 · Add music & create video</h2><p>Add your clips, optionally add music, then create and download your video.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls style="display:none;width:100%;margin-top:10px"></audio><div class="status" id="musicStatus">No music added.</div><button id="renderReel" type="button" disabled>Create video</button><div class="status" id="renderStatus">Pehle apne video clips add karein.</div><a id="downloadReel" hidden style="display:block;color:#c4b5fd;margin-top:10px" download="akshat-reel.webm">⬇ Download video</a><p class="small">Output is WebM. Uploaded music is mixed into the export. AI effects and MP4 export are not included yet.</p></section>
 </main>
 <script>
 let deferredInstallPrompt=null;
@@ -51,20 +35,18 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();def
 installButton.addEventListener('click',async()=>{if(!deferredInstallPrompt){installStatus.textContent='Chrome menu ⋮ खोलें और “Install app” या “Add to Home screen” चुनें.';return;}deferredInstallPrompt.prompt();const choice=await deferredInstallPrompt.userChoice;installStatus.textContent=choice.outcome==='accepted'?'Install request accepted.':'Install cancelled.';deferredInstallPrompt=null;installButton.style.display='none';});
 window.addEventListener('appinstalled',()=>{installStatus.textContent='AI Reel Studio installed successfully.';installButton.style.display='none';});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{installStatus.textContent='Offline support could not be enabled in this browser.';}));}
-const musicChoice=document.getElementById('music'),ownMusicBox=document.getElementById('ownMusicBox'),musicFile=document.getElementById('musicFile'),musicPreview=document.getElementById('musicPreview'),musicStatus=document.getElementById('musicStatus');let musicUrl=null;musicChoice.addEventListener('change',()=>{ownMusicBox.style.display=musicChoice.value==='own'?'block':'none';if(musicChoice.value!=='own'){musicPreview.pause();musicPreview.style.display='none';}});musicFile.addEventListener('change',()=>{const f=musicFile.files[0];if(!f)return;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(f);musicPreview.src=musicUrl;musicPreview.style.display='block';musicStatus.textContent='Selected: '+f.name+' · Preview available.';});
-const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),analyze=document.getElementById('analyze'),processStatus=document.getElementById('processStatus');let urls=[],selectedFiles=[];
+const musicFile=document.getElementById('musicFile'),musicPreview=document.getElementById('musicPreview'),musicStatus=document.getElementById('musicStatus');let musicUrl=null,audioContext=null,musicSource=null;musicFile.addEventListener('change',()=>{const f=musicFile.files[0];if(!f)return;if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(f);musicPreview.src=musicUrl;musicPreview.style.display='block';musicStatus.textContent='Music added: '+f.name+' · Preview available.';});
+const renderButton=document.getElementById('renderReel'),renderStatus=document.getElementById('renderStatus'),downloadReel=document.getElementById('downloadReel');let renderedUrl=null;const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus');let urls=[],selectedFiles=[];
 addMore.addEventListener('click',()=>input.click());
-input.addEventListener('change',()=>{const incoming=[...input.files].filter(f=>f.type.startsWith('video/'));if(!incoming.length)return;const firstClip=selectedFiles.length===0;selectedFiles.push(...incoming);incoming.forEach(f=>{const u=URL.createObjectURL(f);urls.push(u);const item=document.createElement('div');item.className='clip';const v=document.createElement('video');v.src=u;v.muted=true;v.playsInline=true;const s=document.createElement('span');s.textContent=selectedFiles.length-incoming.length+1+'. '+f.name;item.append(v,s);clips.append(item);if(firstClip&&item===clips.firstElementChild){const pv=document.createElement('video');pv.src=u;pv.controls=true;pv.playsInline=true;preview.replaceChildren(pv);}});addMore.style.display='block';status.textContent=selectedFiles.length+' video clip(s) added. Tap “Add more videos” anytime to include more.';analyze.disabled=selectedFiles.length===0;renderButton.disabled=selectedFiles.length===0;processStatus.textContent='Ready for the next development step.';input.value=''});
+input.addEventListener('change',()=>{const incoming=[...input.files].filter(f=>f.type.startsWith('video/'));if(!incoming.length)return;const firstClip=selectedFiles.length===0;selectedFiles.push(...incoming);incoming.forEach(f=>{const u=URL.createObjectURL(f);urls.push(u);const item=document.createElement('div');item.className='clip';const v=document.createElement('video');v.src=u;v.muted=true;v.playsInline=true;const s=document.createElement('span');s.textContent=selectedFiles.length-incoming.length+1+'. '+f.name;item.append(v,s);clips.append(item);if(firstClip&&item===clips.firstElementChild){const pv=document.createElement('video');pv.src=u;pv.controls=true;pv.playsInline=true;preview.replaceChildren(pv);}});addMore.style.display='block';status.textContent=selectedFiles.length+' video clip(s) added.';renderButton.disabled=selectedFiles.length===0;input.value=''});
 document.getElementById('ratio').addEventListener('change',e=>{const v=preview.querySelector('video');if(!v)return;v.style.aspectRatio=e.target.value==='9:16'?'9 / 16':e.target.value==='4:5'?'4 / 5':'16 / 9';v.style.width=e.target.value==='16:9'?'100%':'auto';v.style.height='auto';v.style.maxHeight='520px'});
-analyze.addEventListener('click',()=>{const names=['Beautify','Auto portrait','Cinematic look','Quality improvement','Colour correction','Smart cuts','Beat-sync','Captions'];const ids=['beautify','portrait','cinematic','quality','color','cuts','beats','captions'];const chosen=ids.filter(id=>document.getElementById(id).checked).map(id=>names[ids.indexOf(id)]);const musicLabel=musicChoice.value==='own'?(musicFile.files[0]?'Own track: '+musicFile.files[0].name:'Own music selected, but no audio file added'):musicChoice.value==='none'?'No background music':'AI-selected music (planned)';processStatus.textContent='Prototype settings saved locally: '+(chosen.join(', ')||'No enhancements')+'. Music: '+musicLabel+'. AI processing and export are not connected yet.'});
-
 async function renderWebM(){
  if(!selectedFiles.length)return;
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){
   renderStatus.textContent='Export is not supported in this browser. Open this app in the latest Chrome and try again.';
   return;
  }
- renderButton.disabled=true;analyze.disabled=true;downloadReel.hidden=true;
+ renderButton.disabled=true;downloadReel.hidden=true;
  renderStatus.textContent='Preparing video…';
  const canvas=document.createElement('canvas');
  const ratio=document.getElementById('ratio').value;
@@ -79,7 +61,7 @@ async function renderWebM(){
  if(!mime){
   stream.getTracks().forEach(track=>track.stop());
   renderStatus.textContent='This browser cannot create WebM files. Please use the latest Google Chrome.';
-  renderButton.disabled=false;analyze.disabled=false;return;
+  renderButton.disabled=false;return;
  }
  let recorder=null,stopped=null,rendered=0;
  const chunks=[];
@@ -91,6 +73,7 @@ async function renderWebM(){
   video.addEventListener(eventName,onDone,{once:true});video.addEventListener('error',onError,{once:true});
  });
  try{
+  if(musicUrl){audioContext=new (window.AudioContext||window.webkitAudioContext)();await audioContext.resume();musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioContext.destination);const mix=audioContext.createMediaStreamDestination();musicSource.connect(mix);musicPreview.loop=true;musicPreview.currentTime=0;await musicPreview.play();mix.stream.getAudioTracks().forEach(track=>stream.addTrack(track));}
   recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4000000});
   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
   stopped=new Promise((resolve,reject)=>{
@@ -151,14 +134,16 @@ async function renderWebM(){
   renderedUrl=URL.createObjectURL(blob);
   downloadReel.href=renderedUrl;downloadReel.hidden=false;
   downloadReel.textContent='Download your reel ('+(blob.size/1048576).toFixed(1)+' MB)';
-  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · WebM. This first export does not yet mix music or apply AI effects.';
+  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · WebM. Uploaded background music is mixed into the export.';
  }catch(error){
   if(recorder&&recorder.state!=='inactive'){try{recorder.stop();}catch(_){}}
   renderStatus.textContent='Export failed: '+(error&&error.message?error.message:'Unexpected browser error. Please try again.');
  }finally{
   video.pause();video.removeAttribute('src');video.load();
+  if(musicPreview)musicPreview.pause();
+  if(audioContext){try{await audioContext.close();}catch(_){}audioContext=null;musicSource=null;}
   stream.getTracks().forEach(track=>track.stop());
-  renderButton.disabled=selectedFiles.length===0;analyze.disabled=selectedFiles.length===0;
+  renderButton.disabled=selectedFiles.length===0;
  }
 }
 renderButton.addEventListener('click',renderWebM);
