@@ -541,22 +541,24 @@ async function renderWebM(){
    };
    drawFrame();
    const shotWallStart=performance.now();
+   let activeRenderSeconds=0,lastRenderTick=shotWallStart;
    await new Promise((resolve,reject)=>{
     let frameId=0;
     const tick=()=>{
      try{
       if(video.error)throw decodeError();
-      const rampProgress=Math.min(1,Math.max(0,(performance.now()-shotWallStart)/1000/Math.max(.01,shot.outLen)));
+      const now=performance.now(),delta=Math.min(0.1,Math.max(0,(now-lastRenderTick)/1000));lastRenderTick=now;
+      const frameReady=video.readyState>=2&&!video.seeking&&!video.paused;
+      // Count only time in which the decoder is actually presenting frames.
+      // This prevents a slow phone decoder from cutting to the next scene while
+      // the current frame is still buffering, which looked like a pause/freeze.
+      if(frameReady)activeRenderSeconds+=delta;
+      const rampProgress=Math.min(1,Math.max(0,activeRenderSeconds/Math.max(.01,shot.outLen)));
       if(selectedEffects.motion==='slow-fast')video.playbackRate=0.55+1.25*rampProgress;
       else if(selectedEffects.motion==='fast-slow')video.playbackRate=1.8-1.25*rampProgress;
       drawFrame();
-      // Use wall-clock timing for cuts as a fallback when Android's media
-      // currentTime stalls while the canvas recorder is active. This guarantees
-      // the montage advances to the next source scene instead of freezing on
-      // its first shot.
-      const outputElapsed=Math.min(shot.outLen,Math.max(0,(performance.now()-shotWallStart)/1000));
-      renderStatus.textContent='Making quick-cut reel · '+Math.min(100,Math.round(((rendered+outputElapsed)/target)*100))+'%';
-      if(outputElapsed>=shot.outLen){video.pause();resolve();return;}
+      renderStatus.textContent='Making quick-cut reel · '+Math.min(100,Math.round(((rendered+activeRenderSeconds)/target)*100))+'%';
+      if(activeRenderSeconds>=shot.outLen){video.pause();resolve();return;}
       frameId=requestAnimationFrame(tick);
      }catch(err){cancelAnimationFrame(frameId);video.pause();reject(err);}
     };
