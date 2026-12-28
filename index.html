@@ -293,10 +293,10 @@ async function renderWebM(){
  if(!ctx)throw new Error('Could not create the video canvas.');
  let video=null;
  const stream=canvas.captureStream(30);
- const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ const mime=['video/mp4;codecs=avc1.424028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
  if(!mime){
   stream.getTracks().forEach(track=>track.stop());
-  renderStatus.textContent='This browser cannot create WebM files. Please use the latest Google Chrome.';
+  renderStatus.textContent='This browser cannot export a supported MP4/WebM format. Update Chrome and retry.';
   renderButton.disabled=false;return;
  }
  let recorder=null,stopped=null,rendered=0,exportUrls=[],activeClipAudioSource=null,currentStage='starting export';
@@ -504,8 +504,10 @@ async function renderWebM(){
   if(renderedUrl)URL.revokeObjectURL(renderedUrl);
   renderedUrl=URL.createObjectURL(blob);
   downloadReel.href=renderedUrl;downloadReel.hidden=false;
-  downloadReel.textContent='⬇ Download your reel ('+(blob.size/1048576).toFixed(1)+' MB)';downloadReel.hidden=false;
-  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · WebM. '+(musicUrl?'Saved background music is mixed into the export.':'No background music selected.');
+  const isMp4=mime.toLowerCase().includes('mp4');
+  downloadReel.download=isMp4?'akshat-reel.mp4':'akshat-reel.webm';
+  downloadReel.textContent='⬇ Download your reel ('+(blob.size/1048576).toFixed(1)+' MB · '+(isMp4?'MP4':'WebM')+')';downloadReel.hidden=false;
+  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · '+(isMp4?'MP4':'WebM')+'. '+(musicUrl?'Background music is mixed into the export.':'No background music selected.');
  }catch(error){
   if(activeClipAudioSource){try{activeClipAudioSource.disconnect();}catch(_){}activeClipAudioSource=null;}
   if(recorder&&recorder.state!=='inactive'){try{recorder.stop();}catch(_){}}
