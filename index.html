@@ -260,12 +260,24 @@ async function renderWebM(){
    video.src=exportUrls[i];video.load();
    await waitForReadyState(1,'loadedmetadata');
    if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error('Clip '+(i+1)+' has an unsupported or unreadable duration.');
-   await waitForReadyState(2,'loadeddata');
    const segment=Math.min(video.duration,perClip,target-rendered);
    if(segment<=0)continue;
-   video.currentTime=0;
-   await waitForReadyState(2,'loadeddata');
-   try{await video.play();}catch(e){throw new Error('Playback was blocked for clip '+(i+1)+'. Reopen the app in Chrome and try again.');}
+   // On some Android devices loadeddata is delayed or suppressed until playback
+   // is requested. Waiting for it before play() causes a false 45-second timeout.
+   // Start playback after metadata, then wait for an actual decoded video frame.
+   try{await video.play();}catch(e){
+    if(video.error)throw decodeError();
+    throw new Error('Phone could not start playback for "'+activeClipName+'". Try a standard MP4 (H.264/AAC) clip.');
+   }
+   const frameDeadline=Date.now()+15000;
+   while((video.readyState<2||!video.videoWidth||!video.videoHeight)&&Date.now()<frameDeadline){
+    if(video.error)throw decodeError();
+    await new Promise(resolve=>setTimeout(resolve,100));
+   }
+   if(video.error)throw decodeError();
+   if(video.readyState<2||!video.videoWidth||!video.videoHeight){
+    throw new Error('Phone decoder did not produce a video frame for "'+activeClipName+'". The MP4 may use HEVC/H.265 or another unsupported codec. Convert it to H.264 MP4 and retry.');
+   }
    // Draw the decoded first frame before starting the timed frame loop.
    const drawFrame=()=>{
     const vw=video.videoWidth,vh=video.videoHeight;
