@@ -72,6 +72,15 @@ async function renderWebM(){
   const onError=()=>{cleanup();reject(new Error('Could not decode one of the selected videos. Try exporting an MP4 (H.264) clip.'));};
   video.addEventListener(eventName,onDone,{once:true});video.addEventListener('error',onError,{once:true});
  });
+ const waitForReadyState=(minimum,eventName,timeoutMs=45000)=>new Promise((resolve,reject)=>{
+  if(video.readyState>=minimum){resolve();return;}
+  let timer=setTimeout(()=>{cleanup();reject(new Error('Video loading timed out. Try a smaller MP4 (H.264) clip or reselect the video.'));},timeoutMs);
+  const cleanup=()=>{clearTimeout(timer);video.removeEventListener(eventName,onReady);video.removeEventListener('error',onError);};
+  const onReady=()=>{if(video.readyState>=minimum){cleanup();resolve();}};
+  const onError=()=>{cleanup();reject(new Error('Could not decode this video. Please try an MP4 (H.264) clip.'));};
+  video.addEventListener(eventName,onReady);video.addEventListener('error',onError,{once:true});
+  if(video.readyState>=minimum){cleanup();resolve();}
+ });
  try{
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
@@ -94,11 +103,11 @@ async function renderWebM(){
   for(let i=0;i<selectedFiles.length&&rendered<target;i++){
    renderStatus.textContent='Loading clip '+(i+1)+' of '+selectedFiles.length+'…';
    video.pause();video.removeAttribute('src');video.load();
-   const metadataReady=waitFor('loadedmetadata');
+   const metadataReady=waitForReadyState(1,'loadedmetadata');
    video.src=urls[i];video.load();
    await metadataReady;
    if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error('Clip '+(i+1)+' has an unsupported or unreadable duration.');
-   if(video.readyState<2)await waitFor('loadeddata');
+   await waitForReadyState(2,'loadeddata');
    const segment=Math.min(video.duration,perClip,target-rendered);
    if(segment<=0)continue;
    video.currentTime=0;
