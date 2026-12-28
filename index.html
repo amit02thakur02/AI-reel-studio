@@ -265,7 +265,7 @@ async function renderWebM(){
    if(!Number.isFinite(duration)||duration<=0){meta.removeAttribute('src');meta.load();continue;}
    // Local highlight scoring: compare low-resolution frames inside candidate
    // windows. Motion + visual detail are used as a lightweight proxy, not AI semantics.
-   const sourceLen=Math.min(duration,shotLength*1.16),usable=Math.max(0,duration-sourceLen);
+   const outLen=target/(selectedFiles.length*shotsPerSource);const sourceLen=Math.min(duration,outLen*1.16),usable=Math.max(0,duration-sourceLen);
    const candidateCount=Math.min(6,Math.max(shotsPerSource+2,3));
    const probeCanvas=document.createElement('canvas');probeCanvas.width=72;probeCanvas.height=72;
    const probeCtx=probeCanvas.getContext('2d',{willReadFrequently:true});
@@ -305,7 +305,7 @@ async function renderWebM(){
    }
    for(const candidate of candidates){if(chosen.length>=shotsPerSource)break;if(!chosen.includes(candidate))chosen.push(candidate);}
    chosen.sort((a,b)=>a.start-b.start);
-   chosen.forEach(candidate=>shotPlan.push({sourceIndex,start:candidate.start,sourceLen,outLen:shotLength,highlightScore:candidate.score}));
+   chosen.forEach(candidate=>shotPlan.push({sourceIndex,start:candidate.start,sourceLen,outLen,highlightScore:candidate.score}));
    meta.removeAttribute('src');meta.load();
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
