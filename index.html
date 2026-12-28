@@ -169,36 +169,85 @@ async function loadFFmpegEngine(){
  if(ffmpegLoadPromise)return ffmpegLoadPromise;
  ffmpegLoadPromise=(async()=>{
   renderStatus.textContent='Loading video converter… first-time download is about 31 MB.';
-  if(!window.FFmpegWASM){
-   await new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    script.src='https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.min.js';
-    script.onload=resolve;script.onerror=()=>reject(new Error('Could not download the video converter. Check your internet connection and retry.'));
-    document.head.appendChild(script);
-   });
+  const scriptUrls=[
+   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.min.js',
+   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.min.js'
+  ];
+  if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg){
+   let scriptError=null;
+   for(const src of scriptUrls){
+    try{
+     await new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=()=>{script.remove();reject(new Error('Could not load '+src));};document.head.appendChild(script);
+     });
+     if(window.FFmpegWASM&&window.FFmpegWASM.FFmpeg)break;
+    }catch(error){scriptError=error;}
+   }
+   if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg)throw new Error('FFmpeg library download failed. Check internet access and retry. '+(scriptError?scriptError.message:''));
   }
-  if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg)throw new Error('Video converter did not initialize. Please refresh the app and retry.');
   const FFmpegClass=window.FFmpegWASM.FFmpeg;
-  const engine=new FFmpegClass();
-  const workerChunk='https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js';
-  const workerResponse=await fetch(workerChunk);
-  if(!workerResponse.ok)throw new Error('Could not download the video worker ('+workerResponse.status+').');
-  ffmpegWorkerBlobUrl=URL.createObjectURL(new Blob([await workerResponse.arrayBuffer()],{type:'text/javascript'}));
-  const coreBase='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
-  // IMPORTANT: keep coreURL as an absolute HTTPS URL. In the UMD worker,
-  // FFmpeg first uses importScripts() and then dynamic import() as a fallback.
-  // Passing a blob: URL here can fail with "failed to import ffmpeg-core.js"
-  // on Android Chrome/WebView because the worker cannot resolve that module.
-  // jsDelivr serves these assets with CORS enabled; use the CDN URLs directly.
-  const coreURL=coreBase+'/ffmpeg-core.js';
-  const wasmURL=coreBase+'/ffmpeg-core.wasm';
-  renderStatus.textContent='Loading converter engine… keep the app open.';
-  await engine.load({classWorkerURL:ffmpegWorkerBlobUrl,coreURL,wasmURL});
-  engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
-  ffmpegInstance=engine;
-  return engine;
+  const coreBases=[
+   'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd',
+   'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd'
+  ];
+  const workerUrls=[
+   'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js',
+   'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js'
+  ];
+  let lastError=null;
+  for(const workerUrl of workerUrls){
+   let workerBlobUrl=null;
+   try{
+    const workerResponse=await fetch(workerUrl,{cache:'force-cache'});
+    if(!workerResponse.ok)throw new Error('Worker download failed ('+workerResponse.status+').');
+    workerBlobUrl=URL.createObjectURL(new Blob([await workerResponse.arrayBuffer()],{type:'text/javascript'}));
+    for(const coreBase of coreBases){
+     let coreBlobUrl=null,wasmBlobUrl=null;
+     const engine=new FFmpegClass();
+     try{
+      renderStatus.textContent='Preparing secure video converter…';
+      const [coreResponse,wasmResponse]=await Promise.all([
+       fetch(coreBase+'/ffmpeg-core.js',{cache:'force-cache'}),
+       fetch(coreBase+'/ffmpeg-core.wasm',{cache:'force-cache'})
+      ]);
+      if(!coreResponse.ok||!wasmResponse.ok)throw new Error('Converter files could not be downloaded from '+new URL(coreBase).host+'.');
+      const coreType=coreResponse.headers.get('content-type')||'';
+      const wasmType=wasmResponse.headers.get('content-type')||'';
+      if(coreType.includes('text/html')||wasmType.includes('text/html'))throw new Error('CDN returned an HTML error page instead of converter files.');
+      coreBlobUrl=URL.createObjectURL(new Blob([await coreResponse.arrayBuffer()],{type:'text/javascript'}));
+      wasmBlobUrl=URL.createObjectURL(new Blob([await wasmResponse.arrayBuffer()],{type:'application/wasm'}));
+      await engine.load({classWorkerURL:workerBlobUrl,coreURL:coreBlobUrl,wasmURL:wasmBlobUrl});
+      engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
+      ffmpegInstance=engine;
+      ffmpegWorkerBlobUrl=workerBlobUrl;
+      return engine;
+     }catch(error){
+      lastError=error;
+      try{engine.terminate();}catch(_){}
+     }finally{
+      if(coreBlobUrl)URL.revokeObjectURL(coreBlobUrl);
+      if(wasmBlobUrl)URL.revokeObjectURL(wasmBlobUrl);
+     }
+    }
+   }catch(error){lastError=error;}
+   finally{if(workerBlobUrl)URL.revokeObjectURL(workerBlobUrl);}
+  }
+  throw new Error('Video converter could not start on this browser. '+(lastError&&lastError.message?lastError.message:'Unknown worker/core import error')+'. Try opening the app in Chrome and keep it in the foreground.');
  })().catch(error=>{ffmpegLoadPromise=null;throw error;});
  return ffmpegLoadPromise;
+}
+async function canBrowserDecode(file){
+ return new Promise(resolve=>{
+  const test=document.createElement('video');
+  const url=URL.createObjectURL(file);
+  let finished=false;
+  const done=ok=>{if(finished)return;finished=true;clearTimeout(timer);test.removeAttribute('src');test.load();URL.revokeObjectURL(url);resolve(ok);};
+  const timer=setTimeout(()=>done(false),12000);
+  test.muted=true;test.playsInline=true;test.preload='auto';
+  test.addEventListener('loadeddata',()=>done(test.videoWidth>0&&test.videoHeight>0),{once:true});
+  test.addEventListener('error',()=>done(false),{once:true});
+  test.src=url;test.load();
+ });
 }
 async function convertClipsForBrowser(){
  const engine=await loadFFmpegEngine();
@@ -271,12 +320,23 @@ async function renderWebM(){
   if(video.readyState>=minimum){cleanup();resolve();}
  });
  try{
-  // Normalize source clips to browser-friendly MP4/H.264/AAC before decoding.
-  // This handles unsupported HEVC/MOV and unusual MP4 codecs automatically.
-  currentStage='converting clips to MP4 (H.264/AAC)';
-  renderStatus.textContent='Preparing clips for export… first use may download the video converter (about 31 MB). Keep the app open.';
-  exportUrls=await convertClipsForBrowser();
-  if(exportUrls.length!==selectedFiles.length)throw new Error('Not all clips could be converted. Please retry with fewer/shorter clips.');
+  // Use the phone's native browser decoder first. Only transcode files the device cannot decode.
+  currentStage='checking video compatibility';
+  renderStatus.textContent='Checking selected videos on this phone…';
+  const compatible=[];
+  for(let i=0;i<selectedFiles.length;i++){
+   renderStatus.textContent='Checking clip '+(i+1)+' of '+selectedFiles.length+'…';
+   compatible.push(await canBrowserDecode(selectedFiles[i]));
+  }
+  if(compatible.every(Boolean)){
+   exportUrls=urls.slice();
+  }else{
+   currentStage='converting unsupported clips to MP4 (H.264/AAC)';
+   renderStatus.textContent='Preparing converter for clips this phone cannot decode…';
+   const converted=await convertClipsForBrowser();
+   if(converted.length!==selectedFiles.length)throw new Error('Not all clips could be converted. Please retry with fewer/shorter clips.');
+   exportUrls=converted;
+  }
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
   if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(mixedAudio);musicSource.connect(audioContext.destination);}}
