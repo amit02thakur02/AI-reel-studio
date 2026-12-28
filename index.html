@@ -106,9 +106,8 @@ async function renderWebM(){
    activeClipName=selectedFiles[i].name;
    renderStatus.textContent='Checking '+activeClipName+' ('+(i+1)+' of '+selectedFiles.length+')…';
    video.pause();video.removeAttribute('src');video.load();
-   const metadataReady=waitForReadyState(1,'loadedmetadata');
    video.src=urls[i];video.load();
-   await metadataReady;
+   await waitForReadyState(1,'loadedmetadata');
    if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error('Clip '+(i+1)+' has an unsupported or unreadable duration.');
    await waitForReadyState(2,'loadeddata');
    const segment=Math.min(video.duration,perClip,target-rendered);
