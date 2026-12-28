@@ -30,7 +30,11 @@ class MainActivity : Activity() {
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
         web.webChromeClient = WebChromeClient()
-        web.webViewClient = WebViewClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                return url == null || !url.startsWith("https://ai-reel-studio-by-akshat.onrender.com/")
+            }
+        }
         web.addJavascriptInterface(AudioLibraryBridge(), "AndroidAudio")
         setContentView(web)
         web.loadUrl("https://ai-reel-studio-by-akshat.onrender.com")
