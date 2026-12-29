@@ -257,17 +257,34 @@ async function loadFFmpegEngine(){
     if(!window.FFmpegWASM||!window.FFmpegWASM.FFmpeg)throw new Error('FFmpeg wrapper did not expose its API.');
     const FFmpegClass=window.FFmpegWASM.FFmpeg;
     renderStatus.textContent='Preparing H.264/AAC converter core…';
-    const coreBase='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
-    const [coreResponse,wasmResponse]=await Promise.all([
-     fetch(coreBase+'/ffmpeg-core.js',{cache:'no-cache'}),
-     fetch(coreBase+'/ffmpeg-core.wasm',{cache:'no-cache'})
-    ]);
-    if(!coreResponse.ok||!wasmResponse.ok)throw new Error('FFmpeg core files could not be downloaded.');
-    const coreType=coreResponse.headers.get('content-type')||'';
-    const wasmType=wasmResponse.headers.get('content-type')||'';
-    if(coreType.includes('text/html')||wasmType.includes('text/html'))throw new Error('CDN returned an HTML error page instead of FFmpeg core files.');
-    coreBlobUrl=URL.createObjectURL(new Blob([await coreResponse.arrayBuffer()],{type:'text/javascript'}));
-    wasmBlobUrl=URL.createObjectURL(new Blob([await wasmResponse.arrayBuffer()],{type:'application/wasm'}));
+    const coreBases=[
+     'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd',
+     'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd'
+    ];
+    let coreReady=false,coreLoadError=null;
+    for(const coreBase of coreBases){
+     try{
+      const [coreResponse,wasmResponse]=await Promise.all([
+       fetch(coreBase+'/ffmpeg-core.js',{cache:'no-cache'}),
+       fetch(coreBase+'/ffmpeg-core.wasm',{cache:'no-cache'})
+      ]);
+      if(!coreResponse.ok||!wasmResponse.ok)throw new Error('FFmpeg core download returned HTTP '+coreResponse.status+'/'+wasmResponse.status+' from '+new URL(coreBase).host+'.');
+      const coreType=coreResponse.headers.get('content-type')||'';
+      const wasmType=wasmResponse.headers.get('content-type')||'';
+      if(coreType.includes('text/html')||wasmType.includes('text/html'))throw new Error('CDN returned an HTML error page instead of FFmpeg core files.');
+      const [coreBytes,wasmBytes]=await Promise.all([coreResponse.arrayBuffer(),wasmResponse.arrayBuffer()]);
+      if(!coreBytes.byteLength||!wasmBytes.byteLength)throw new Error('CDN returned an empty FFmpeg core asset.');
+      coreBlobUrl=URL.createObjectURL(new Blob([coreBytes],{type:'text/javascript'}));
+      wasmBlobUrl=URL.createObjectURL(new Blob([wasmBytes],{type:'application/wasm'}));
+      coreReady=true;
+      break;
+     }catch(coreError){
+      coreLoadError=coreError;
+      if(coreBlobUrl){URL.revokeObjectURL(coreBlobUrl);coreBlobUrl=null;}
+      if(wasmBlobUrl){URL.revokeObjectURL(wasmBlobUrl);wasmBlobUrl=null;}
+     }
+    }
+    if(!coreReady)throw new Error('FFmpeg core could not load from either CDN. '+(coreLoadError&&coreLoadError.message?coreLoadError.message:String(coreLoadError||'')));
     engine=new FFmpegClass();
     await engine.load({coreURL:coreBlobUrl,wasmURL:wasmBlobUrl});
     engine.on('progress',({progress})=>{if(Number.isFinite(progress))renderStatus.textContent='Converting video… '+Math.round(progress*100)+'%';});
