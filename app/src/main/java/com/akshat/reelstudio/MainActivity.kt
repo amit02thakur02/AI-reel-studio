@@ -3,6 +3,7 @@ package com.akshat.reelstudio
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.content.ContentValues
 import android.os.Environment
 import android.provider.MediaStore
@@ -22,6 +23,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private val permissionRequest = 4102
+    private val audioPickerRequest = 4103
     private fun audioPermission(): String = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     private fun hasAudioPermission() = ContextCompat.checkSelfPermission(this, audioPermission()) == PackageManager.PERMISSION_GRANTED
 
@@ -43,7 +45,55 @@ class MainActivity : Activity() {
         web.loadUrl("https://ai-reel-studio-by-akshat.onrender.com")
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != audioPickerRequest) return
+        if (resultCode != RESULT_OK || data?.data == null) {
+            web.evaluateJavascript("window.onNativeAudioPickerCancelled && window.onNativeAudioPickerCancelled()", null)
+            return
+        }
+        try {
+            val uri = data.data!!
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Android could not read the selected audio.")
+            if (bytes.isEmpty()) throw IllegalStateException("The selected audio file is empty.")
+            val mime = contentResolver.getType(uri) ?: "audio/mpeg"
+            var name = "selected-music"
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
+            }
+            val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            val payload = JSONObject().put("base64", encoded).put("mime", mime).put("name", name).toString()
+            val js = "window.onNativeAudioSelected && window.onNativeAudioSelected(" + JSONObject.quote(payload) + ")"
+            web.evaluateJavascript(js, null)
+        } catch (error: Exception) {
+            val message = JSONObject.quote(error.message ?: "Could not load the selected audio.")
+            web.evaluateJavascript("window.onNativeAudioPickerError && window.onNativeAudioPickerError($message)", null)
+        }
+    }
+
     inner class AudioLibraryBridge {
+        @JavascriptInterface fun pickAudio() {
+            runOnUiThread {
+                try {
+                    val pick = Intent(Intent.ACTION_PICK).apply {
+                        setDataAndType(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, "audio/*")
+                    }
+                    startActivityForResult(pick, audioPickerRequest)
+                } catch (_: Exception) {
+                    try {
+                        val open = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "audio/*"
+                        }
+                        startActivityForResult(open, audioPickerRequest)
+                    } catch (error: Exception) {
+                        val message = JSONObject.quote(error.message ?: "No audio picker is available.")
+                        web.evaluateJavascript("window.onNativeAudioPickerError && window.onNativeAudioPickerError($message)", null)
+                    }
+                }
+            }
+        }
         @JavascriptInterface fun hasPermission(): Boolean = hasAudioPermission()
         @JavascriptInterface fun requestPermission() {
             runOnUiThread {
