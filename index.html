@@ -821,24 +821,35 @@ downloadReel.addEventListener('click',async event=>{
  downloadReel.style.pointerEvents='none';
  const originalLabel=downloadReel.textContent;
  downloadReel.textContent='Saving reel to your phone…';
+ let saveStarted=false;
  try{
   const response=await fetch(renderedUrl);
   if(!response.ok)throw new Error('Could not read the rendered video.');
   const blob=await response.blob();
   if(!blob.size)throw new Error('The rendered video is empty.');
-  const bytes=new Uint8Array(await blob.arrayBuffer());
-  let binary='';
-  const chunkSize=0x8000;
-  for(let offset=0;offset<bytes.length;offset+=chunkSize){
-   binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+chunkSize,bytes.length)));
+  const startText=AndroidExport.beginSaveVideo(downloadReel.download||'akshat-reel.webm',blob.type||'video/webm');
+  let started;
+  try{started=JSON.parse(startText||'{}');}catch(_){throw new Error('Android could not start saving the video.');}
+  if(!started.ok)throw new Error(started.error||'Android could not start saving the video.');
+  saveStarted=true;
+  const chunkSize=96*1024;
+  for(let offset=0;offset<blob.size;offset+=chunkSize){
+   const bytes=new Uint8Array(await blob.slice(offset,Math.min(offset+chunkSize,blob.size)).arrayBuffer());
+   let binary='';
+   for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+8192,bytes.length)));
+   if(!AndroidExport.appendVideoChunk(btoa(binary)))throw new Error('Android stopped receiving the video data. Please try saving again.');
+   const pct=Math.min(99,Math.round(((offset+bytes.length)/blob.size)*100));
+   downloadReel.textContent='Saving reel to your phone… '+pct+'%';
   }
-  const resultText=AndroidExport.saveVideoBase64(btoa(binary),blob.type||'video/webm',downloadReel.download||'akshat-reel.webm');
+  const resultText=AndroidExport.finishSaveVideo();
   let result;
   try{result=JSON.parse(resultText||'{}');}catch(_){throw new Error('Android could not confirm the saved video.');}
+  saveStarted=false;
   if(!result.ok)throw new Error(result.error||'Android could not save the video.');
   renderStatus.textContent='Export complete · saved to Movies/AI Reel Studio · '+(result.name||downloadReel.download)+'.';
   downloadReel.textContent='✓ Saved to your phone';
  }catch(error){
+  if(saveStarted){try{AndroidExport.cancelSaveVideo();}catch(_){}}
   renderStatus.textContent='Video was created, but saving to the phone failed: '+(error&&error.message?error.message:String(error));
   downloadReel.textContent=originalLabel;
  }finally{
