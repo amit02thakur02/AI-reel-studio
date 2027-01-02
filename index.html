@@ -135,8 +135,8 @@ function updateCreationStage(message){
  const msg=String(message||''),lower=msg.toLowerCase();let pct=0,title='Stage 1 of 3 · Add videos',detail='Upload your video clips, then tap Create video.';
  if(selectedFiles.length){pct=8;title='Stage 1 of 3 · Videos added';detail=selectedFiles.length+' clip(s) ready. Tap Create video to begin.';}
  if(lower.includes('preparing')||lower.includes('opening')||lower.includes('downloading')||lower.includes('loading')){pct=14;title='Stage 2 of 3 · Preparing';detail=msg;}
- if(lower.includes('selecting highlight')){const m=msg.match(/(\\d+) of (\\d+)/);pct=m?Math.min(88,18+70*(Number(m[1])-1)/Math.max(1,Number(m[2]))):28;title='Stage 2 of 3 · Creating your reel';detail=msg;}
- const pm=msg.match(/(\\d+(?:\\.\\d+)?)%/);if(pm){pct=Math.max(pct,Math.min(98,Number(pm[1])));title='Stage 2 of 3 · Creating your reel';detail=msg;}
+ if(lower.includes('selecting highlight')){const m=msg.match(/(\d+) of (\d+)/);pct=m?Math.min(88,18+70*(Number(m[1])-1)/Math.max(1,Number(m[2]))):28;title='Stage 2 of 3 · Creating your reel';detail=msg;}
+ const pm=msg.match(/(\d+(?:\.\d+)?)%/);if(pm){pct=Math.max(pct,Math.min(98,Number(pm[1])));title='Stage 2 of 3 · Creating your reel';detail=msg;}
  if(lower.includes('export complete')){pct=100;title='Stage 3 of 3 · Ready to download';detail='Your reel has been created successfully. Tap the green download button below.';}
  if(lower.includes('export failed')||lower.includes('not supported')){title='Creation needs attention';detail=msg;}
  stageTitle.textContent=title;stageDetail.textContent=detail;stagePercent.textContent=Math.round(pct)+'%';stageBar.style.width=pct+'%';
@@ -229,7 +229,7 @@ function clearAllClips(){urls.forEach(url=>URL.revokeObjectURL(url));urls=[];sel
 clearClips.addEventListener('click',clearAllClips);
 addMore.addEventListener('click',()=>input.click());
 input.addEventListener('change',async()=>{
- const supportedExt=/\\.(mp4|m4v|mov|mkv|avi|wmv|flv|webm|3gp|3g2|ts|mts|m2ts|mpg|mpeg|vob|ogv|asf|divx|hevc)$/i;
+ const supportedExt=/\.(mp4|m4v|mov|mkv|avi|wmv|flv|webm|3gp|3g2|ts|mts|m2ts|mpg|mpeg|vob|ogv|asf|divx|hevc)$/i;
  const incoming=[...input.files].filter(f=>f.type.startsWith('video/')||supportedExt.test(f.name));
  if(!incoming.length){status.textContent='No supported video file was selected.';input.value='';return;}
  const addButton=document.getElementById('addMore');
