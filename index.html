@@ -453,7 +453,7 @@ async function renderWebM(){
   renderStatus.textContent='This browser cannot export a supported MP4/WebM format. Update Chrome and retry.';
   renderButton.disabled=false;return;
  }
- let recorder=null,stopped=null,rendered=0,exportUrls=[],activeClipAudioSource=null,currentStage='starting export';
+ let recorder=null,stopped=null,rendered=0,exportUrls=[],activeClipAudioSource=null,renderSlots=[],currentStage='starting export';
  const chunks=[];
  let activeClipName='selected video';
  const decodeError=()=>{
@@ -604,22 +604,38 @@ async function renderWebM(){
   target=audioTarget;
   let remainingOutput=target;
   for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
-  // Pre-decode each selected source once before recording. Reusing these elements
-  // avoids repeated network/decode startup gaps between montage scenes.
-  const sourceVideoCache=[];
-  for(let i=0;i<selectedFiles.length;i++){
-   activeClipName=selectedFiles[i].name;
-   const cached=document.createElement('video');cached.muted=true;cached.defaultMuted=true;cached.playsInline=true;cached.setAttribute('playsinline','');cached.preload='auto';cached.src=exportUrls[i];cached.load();
-   await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{cleanup();reject(new Error('Preloading video timed out for "'+activeClipName+'".'));},30000);
-    const cleanup=()=>{clearTimeout(timer);cached.removeEventListener('loadeddata',ready);cached.removeEventListener('error',fail);};
-    const ready=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(new Error('Could not preload "'+activeClipName+'". Use MP4 (H.264/AAC).'));};
-    cached.addEventListener('loadeddata',ready,{once:true});cached.addEventListener('error',fail,{once:true});
-    if(cached.readyState>=2)ready();
-   });
-   sourceVideoCache[i]=cached;
-  }
-  // Start/loop music at the actual montage start, not during slow clip analysis.
+  // Two alternating decoder slots prepare the next scene while the current scene plays.
+  renderSlots=[0,1].map(()=>{const el=document.createElement('video');el.muted=true;el.defaultMuted=true;el.playsInline=true;el.setAttribute('playsinline','');el.preload='auto';return el;});
+  const waitSlotData=(slot,clipName)=>new Promise((resolve,reject)=>{
+   if(slot.readyState>=2&&slot.videoWidth){resolve();return;}
+   const timer=setTimeout(()=>{cleanup();reject(new Error('Preloading scene timed out for "'+clipName+'".'));},30000);
+   const cleanup=()=>{clearTimeout(timer);slot.removeEventListener('loadeddata',ready);slot.removeEventListener('error',fail);};
+   const ready=()=>{if(slot.readyState>=2&&slot.videoWidth){cleanup();resolve();}};
+   const fail=()=>{cleanup();reject(new Error('Could not decode "'+clipName+'". Use MP4 (H.264/AAC).'));};
+   slot.addEventListener('loadeddata',ready);slot.addEventListener('error',fail,{once:true});ready();
+  });
+  const prepareMontageShot=async(slot,shot)=>{
+   const clipName=selectedFiles[shot.sourceIndex].name;activeClipName=clipName;slot.pause();
+   const url=exportUrls[shot.sourceIndex];
+   if(slot.dataset.sourceUrl!==url){slot.removeAttribute('src');slot.load();slot.dataset.sourceUrl=url;slot.src=url;slot.load();}
+   await waitSlotData(slot,clipName);
+   const safeStart=Math.min(shot.start,Math.max(0,slot.duration-0.1));
+   if(Math.abs(slot.currentTime-safeStart)>0.05){
+    await new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>{cleanup();reject(new Error('Could not prepare the next scene in "'+clipName+'".'));},15000);
+     const cleanup=()=>{clearTimeout(timer);slot.removeEventListener('seeked',ready);slot.removeEventListener('error',fail);};
+     const ready=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(new Error('Could not seek in "'+clipName+'".'));};
+     slot.addEventListener('seeked',ready,{once:true});slot.addEventListener('error',fail,{once:true});slot.currentTime=safeStart;
+    });
+   }
+   await waitSlotData(slot,clipName);
+  };
+  const preparations=[];
+  if(shotPlan[0])preparations[0]=prepareMontageShot(renderSlots[0],shotPlan[0]);
+  if(shotPlan[1])preparations[1]=prepareMontageShot(renderSlots[1],shotPlan[1]);
+  if(preparations[0])await preparations[0];
+  if(preparations[1])await preparations[1];
+  // Start/loop music only after the first two shots are ready.
   if(musicUrl){const bounds=musicBounds();
    musicPreview.pause();musicPreview.loop=false;musicPreview.currentTime=bounds.start;
    musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.12){musicPreview.pause();musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});}};
@@ -630,30 +646,23 @@ async function renderWebM(){
    recorder.addEventListener('stop',resolve,{once:true});
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
   });
-  recorder.start(1000);
-  // Preserve upload order: the first selected video remains the opening shot.
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
-   const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
+   const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex,slotIndex=shotIndex%2;
+   await preparations[shotIndex];
    const selectedEffects=effectForShot(shotIndex);
-   const playbackSpeed=shot.manual?1:(selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:1);
+   let playbackSpeed=shot.manual?1:(selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:1);
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
-   video=sourceVideoCache[sourceIndex];
+   video=renderSlots[slotIndex];
    // Source-video audio is excluded; only selected background music is mixed.
-   await waitForReadyState(2,'loadeddata');
+   // This slot was loaded and sought while the previous scene played.
    // If a short source cannot supply enough frames at the chosen fast rate,
    // reduce that shot's rate rather than ending it early and shortening the reel.
-   const availableSourceSeconds=Math.max(0,video.duration-shot.start);
+   const availableSourceSeconds=Math.max(0,Math.min(shot.sourceLen,video.duration-shot.start));
    if(!shot.manual&&shot.outLen>0&&availableSourceSeconds/shot.outLen<playbackSpeed){playbackSpeed=Math.max(0.1,availableSourceSeconds/shot.outLen);}
    // Match source playback time to the intended output duration at this shot's speed.
    shot.sourceLen=shot.manual?Math.max(0.05,Math.min(shot.sourceLen,availableSourceSeconds)):Math.min(Math.max(0.05,availableSourceSeconds),shot.outLen*playbackSpeed);
-   await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{cleanup();reject(new Error('Could not seek to a montage section in "'+activeClipName+'".'));},15000);
-    const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',ready);video.removeEventListener('error',fail);};
-    const ready=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(decodeError());};
-    video.addEventListener('seeked',ready,{once:true});video.addEventListener('error',fail,{once:true});video.currentTime=Math.min(shot.start,Math.max(0,video.duration-0.1));
-   });
    video.playbackRate=playbackSpeed;
    const frameDeadline=Date.now()+15000;
    while((video.readyState<2||!video.videoWidth||!video.videoHeight)&&Date.now()<frameDeadline){if(video.error)throw decodeError();await new Promise(resolve=>setTimeout(resolve,100));}
@@ -698,6 +707,7 @@ async function renderWebM(){
     ctx.restore();
    };
    drawFrame();
+   if(shotIndex===0)recorder.start(1000);
    let activeRenderSeconds=0;
    let lastVideoTime=video.currentTime;
    let lastTickAt=performance.now();
@@ -740,8 +750,10 @@ async function renderWebM(){
    });
    rendered+=activeRenderSeconds;
    video.pause();
+   // The finished slot is free: prepare scene i+2 while scene i+1 runs.
+   if(shotIndex+2<shotPlan.length)preparations[shotIndex+2]=prepareMontageShot(renderSlots[slotIndex],shotPlan[shotIndex+2]);
   }
-  sourceVideoCache.forEach(cached=>{cached.pause();cached.removeAttribute('src');cached.load();});
+  renderSlots.forEach(cached=>{cached.pause();cached.removeAttribute('src');cached.load();});
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
   await stopped;
   if(!chunks.length)throw new Error('The browser returned an empty video. Try fewer or shorter clips.');
@@ -766,6 +778,7 @@ async function renderWebM(){
   renderStatus.textContent='Export failed during '+currentStage+': '+detail+'. Try fewer/shorter clips and keep the app in the foreground.';
  }finally{
   if(video){video.pause();video.removeAttribute('src');video.load();}
+  renderSlots.forEach(slot=>{slot.pause();slot.removeAttribute('src');slot.load();});
   if(musicPreview){musicPreview.pause();musicPreview.ontimeupdate=null;}
   // Keep the audio context and media-element source nodes alive so repeat exports work.
   stream.getTracks().forEach(track=>track.stop());
