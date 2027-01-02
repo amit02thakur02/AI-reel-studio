@@ -660,7 +660,17 @@ async function renderWebM(){
    const url=exportUrls[shot.sourceIndex];
    if(slot.dataset.sourceUrl!==url){slot.removeAttribute('src');slot.load();slot.dataset.sourceUrl=url;slot.src=url;slot.load();}
    await waitSlotData(slot,clipName);
-   const safeStart=Math.min(shot.start,Math.max(0,slot.duration-0.1));
+   // Reconcile metadata-probe duration with the actual export decoder. Some phone
+   // codecs report a slightly shorter playable duration in the render slot; keep
+   // automatic scenes away from the final decoder boundary instead of planning
+   // footage that the export decoder cannot actually deliver.
+   const safeStart=shot.manual
+    ?Math.min(shot.start,Math.max(0,slot.duration-0.1))
+    :Math.min(shot.start,Math.max(0,slot.duration-Math.min(shot.sourceLen,slot.duration)-0.35));
+   if(!shot.manual){
+    shot.start=safeStart;
+    shot.sourceLen=Math.max(0.05,Math.min(shot.sourceLen,slot.duration-shot.start-0.35));
+   }
    if(Math.abs(slot.currentTime-safeStart)>0.05){
     await new Promise((resolve,reject)=>{
      const timer=setTimeout(()=>{cleanup();reject(new Error('Could not prepare the next scene in "'+clipName+'".'));},15000);
@@ -784,7 +794,10 @@ async function renderWebM(){
       }else if(sourceDelta<0){
        lastVideoTime=currentVideoTime;
       }
-      if(sourceRangeEnded&&activeRenderSeconds<shot.outLen-0.08){throw new Error('The source footage ended early in scene '+(shotIndex+1)+'. Reduce the scene count or choose a shorter reel.');}
+      if(sourceRangeEnded&&activeRenderSeconds<shot.outLen-0.25){throw new Error('The source footage ended early in scene '+(shotIndex+1)+'. The selected segment is shorter than the export timeline.');}
+      // A tiny final-frame hold (max 0.25s) absorbs codec timestamp rounding at
+      // the end of a clip; it must not mask a materially short source segment.
+      if(sourceRangeEnded&&activeRenderSeconds<shot.outLen){activeRenderSeconds=shot.outLen;}
       if(now-lastFrameProgressAt>12000&&activeRenderSeconds<shot.outLen){
        throw new Error('Phone video playback stopped advancing while exporting "'+activeClipName+'". The reel was stopped to prevent a frozen video.');
       }
