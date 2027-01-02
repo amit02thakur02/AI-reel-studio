@@ -666,10 +666,13 @@ async function renderWebM(){
    // footage that the export decoder cannot actually deliver.
    const safeStart=shot.manual
     ?Math.min(shot.start,Math.max(0,slot.duration-0.1))
-    :Math.min(shot.start,Math.max(0,slot.duration-Math.min(shot.sourceLen,slot.duration)-0.35));
+    :Math.min(shot.start,Math.max(0,slot.duration-Math.min(shot.sourceLen,slot.duration)-0.1));
    if(!shot.manual){
     shot.start=safeStart;
-    shot.sourceLen=Math.max(0.05,Math.min(shot.sourceLen,slot.duration-shot.start-0.35));
+    // Keep almost the entire decoder-confirmed source range. A large safety
+    // margin here shortened the source but left outLen unchanged, causing the
+    // render loop to report an early end on otherwise valid scenes.
+    shot.sourceLen=Math.max(0.05,Math.min(shot.sourceLen,slot.duration-shot.start-0.1));
    }
    if(Math.abs(slot.currentTime-safeStart)>0.05){
     await new Promise((resolve,reject)=>{
