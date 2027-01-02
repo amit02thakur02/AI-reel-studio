@@ -173,7 +173,7 @@ function refreshClipUI(){
   const name=document.createElement('span');name.className='clip-name';name.textContent=(index+1)+'. '+file.name;
   const sceneRow=document.createElement('label');sceneRow.className='clip-scenes';sceneRow.textContent='Scenes from this video';
   const sceneSelect=document.createElement('select');sceneSelect.setAttribute('aria-label','Number of scenes from '+file.name);
-  [1,2,3,4,5,6,7,8,9,10].forEach(count=>{const option=document.createElement('option');option.value=String(count);option.textContent=String(count);option.selected=(sceneCounts[index]||6)===count;sceneSelect.append(option);});
+  [1,2,3,4,5,6,7,8,9,10].forEach(count=>{const option=document.createElement('option');option.value=String(count);option.textContent=String(count);option.selected=(sceneCounts[index]||1)===count;sceneSelect.append(option);});
   sceneSelect.addEventListener('change',()=>{sceneCounts[index]=Number(sceneSelect.value);ensureManualRanges(index);refreshClipUI();});sceneRow.append(sceneSelect);
   const modeRow=document.createElement('label');modeRow.className='clip-scenes';modeRow.textContent='Selection mode';
   const modeSelect=document.createElement('select');modeSelect.setAttribute('aria-label','Scene selection mode for '+file.name);
@@ -261,7 +261,7 @@ input.addEventListener('change',async()=>{
     throw new Error('Android could not read "'+source.name+'" when it was selected. Please choose the video again from Gallery.');
    }
    selectedFiles.push(stableCopy);
-   sceneCounts.push(6);sceneModes.push('auto');sceneDurations.push(0);manualSceneRanges.push([]);
+   sceneCounts.push(1);sceneModes.push('auto');sceneDurations.push(0);manualSceneRanges.push([]);
    const clipUrl=URL.createObjectURL(stableCopy);urls.push(clipUrl);loadSceneDuration(selectedFiles.length-1,clipUrl);
   }
   refreshClipUI();
@@ -525,8 +525,19 @@ async function renderWebM(){
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
   if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();audioAnalyser=audioContext.createAnalyser();audioAnalyser.fftSize=256;analyserData=new Uint8Array(audioAnalyser.frequencyBinCount);audioAnalyser.connect(mixedAudio);audioAnalyser.connect(audioContext.destination);}
   await audioContext.resume();
-  if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioAnalyser);}
-  if(musicUrl){const bounds=musicBounds();musicPreview.loop=false;musicPreview.pause();musicPreview.currentTime=bounds.start;if(Math.abs(musicPreview.currentTime-bounds.start)>0.05)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Could not seek to selected music section.')),5000);musicPreview.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});});}
+  if(musicSource){try{musicSource.stop();}catch(_){}try{musicSource.disconnect();}catch(_){}musicSource=null;}
+  if(musicUrl){
+   const bounds=musicBounds();
+   const musicBytes=await (await fetch(musicUrl)).arrayBuffer();
+   const decodedMusic=await audioContext.decodeAudioData(musicBytes.slice(0));
+   if(!decodedMusic||!decodedMusic.length)throw new Error('Selected music could not be decoded.');
+   musicSource=audioContext.createBufferSource();
+   musicSource.buffer=decodedMusic;
+   musicSource.loop=syncMode.value!=='video';
+   musicSource.loopStart=Math.max(0,Math.min(decodedMusic.duration-0.05,bounds.start));
+   musicSource.loopEnd=Math.max(musicSource.loopStart+0.05,Math.min(decodedMusic.duration,bounds.end));
+   musicSource.connect(audioAnalyser);
+  }
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   currentStage='starting browser video recorder';
   recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:exportQuality==='1080p'?6000000:3500000,audioBitsPerSecond:160000});
@@ -542,7 +553,7 @@ async function renderWebM(){
   // Preserve all manual trims exactly; automatic videos use only the remaining reel time.
   let manualPlannedDuration=0,autoSceneCount=0;
   for(let i=0;i<selectedFiles.length;i++){
-   const count=Math.max(1,Math.min(10,Number(sceneCounts[i])||6));
+   const count=Math.max(1,Math.min(10,Number(sceneCounts[i])||1));
    if(sceneModes[i]==='manual'){
     ensureManualRanges(i);
     for(const range of (manualSceneRanges[i]||[])){
@@ -618,6 +629,15 @@ async function renderWebM(){
    chosen.forEach(candidate=>shotPlan.push({sourceIndex,start:candidate.start,sourceLen,outLen:Math.min(outLen,sourceLen),highlightScore:candidate.score}));
    meta.removeAttribute('src');meta.load();
   }
+  // Interleave sources: one scene from each uploaded video before taking a second
+  // scene from any source, preventing the first file dominating the opening.
+  const scenesBySource=selectedFiles.map((_,i)=>shotPlan.filter(shot=>shot.sourceIndex===i));
+  shotPlan.length=0;
+  for(let round=0;scenesBySource.some(list=>round<list.length);round++){
+   for(let sourceIndex=0;sourceIndex<scenesBySource.length;sourceIndex++){
+    if(scenesBySource[sourceIndex][round])shotPlan.push(scenesBySource[sourceIndex][round]);
+   }
+  }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
   // Do not pad by replaying earlier footage. Report when unique source footage is insufficient.
   const plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
@@ -657,11 +677,9 @@ async function renderWebM(){
   if(preparations[0])await preparations[0];
   if(preparations[1])await preparations[1];
   // Start/loop music only after the first two shots are ready.
-  if(musicUrl){const bounds=musicBounds();
-   musicPreview.pause();musicPreview.loop=false;musicPreview.currentTime=bounds.start;
-   musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.12){musicPreview.pause();musicPreview.currentTime=bounds.start;if(syncMode.value!=='video')musicPreview.play().catch(()=>{});}};
-   musicPreview.onended=()=>{if(syncMode.value!=='video'){musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});}};
-   try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}
+  if(musicUrl){
+   try{musicSource.start(0,musicBounds().start);}
+   catch(_){throw new Error('Background music could not start in the export. Please reselect the music file and try again.');}
   }
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
@@ -803,8 +821,9 @@ async function renderWebM(){
  }finally{
   if(video){video.pause();video.removeAttribute('src');video.load();}
   renderSlots.forEach(slot=>{slot.pause();slot.removeAttribute('src');slot.load();});
-  if(musicPreview){musicPreview.pause();musicPreview.ontimeupdate=null;}
-  // Keep the audio context and media-element source nodes alive so repeat exports work.
+  if(musicPreview){musicPreview.pause();musicPreview.ontimeupdate=null;musicPreview.onended=null;}
+  if(musicSource){try{musicSource.stop();}catch(_){}try{musicSource.disconnect();}catch(_){}musicSource=null;}
+  // Keep the audio context alive so repeat exports work.
   stream.getTracks().forEach(track=>track.stop());
   exportUrls.forEach(url=>URL.revokeObjectURL(url));
   renderButton.disabled=selectedFiles.length===0;
