@@ -752,7 +752,11 @@ async function renderWebM(){
    };
    // Resume recording only after the next scene is decoded and playing.
    // This excludes decoder/seek preparation gaps from the exported timeline.
-   if(shotIndex>0&&recorder.state==='paused')recorder.resume();
+   if(shotIndex>0&&recorder.state==='paused'){
+    // Freeze the music clock during scene preparation so it does not skip ahead.
+    if(audioContext&&audioContext.state==='suspended')await audioContext.resume();
+    recorder.resume();
+   }
    drawFrame();
    if(shotIndex===0)recorder.start(1000);
    let activeRenderSeconds=0;
@@ -801,7 +805,10 @@ async function renderWebM(){
    video.pause();
    // Pause the recorder between scenes so a slow seek/preload cannot become
    // a frozen frame or an unintended gap in the saved reel.
-   if(shotIndex+1<shotPlan.length&&recorder.state==='recording')recorder.pause();
+   if(shotIndex+1<shotPlan.length&&recorder.state==='recording'){
+    recorder.pause();
+    if(audioContext&&audioContext.state==='running')await audioContext.suspend();
+   }
    // Reuse the finished slot for scene i+3 while the next two scenes play.
    if(shotIndex+3<shotPlan.length)preparations[shotIndex+3]=prepareMontageShot(renderSlots[slotIndex],shotPlan[shotIndex+3]);
   }
