@@ -268,8 +268,8 @@ function effectForShot(index){
  const motionList=['zoom-in','pan','zoom-out','slow-fast','fast-slow'];
  const visualList=['bright','portrait','warm','vivid','cinematic'];
  return {
-  motion:automatic?motionList[index%motionList.length]:motionEffect.value,
-  visual:visualEffect.value==='auto'?(storyMode.value==='birthday'||storyMode.value==='happy'?'vivid':storyMode.value==='peace'||storyMode.value==='emotional'?'warm':visualList[index%visualList.length]):visualEffect.value
+  motion:automatic?(effectMode.value==='manual'?'none':motionList[index%motionList.length]):motionEffect.value,
+  visual:visualEffect.value==='auto'?(reelStyle.value!=='natural'?reelStyle.value:(storyMode.value==='birthday'||storyMode.value==='happy'?'vivid':storyMode.value==='peace'||storyMode.value==='emotional'?'warm':visualList[index%visualList.length])):visualEffect.value
  };
 }
 
@@ -502,9 +502,9 @@ async function renderWebM(){
   }
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
-  if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();audioAnalyser=audioContext.createAnalyser();audioAnalyser.fftSize=256;analyserData=new Uint8Array(audioAnalyser.frequencyBinCount);if(musicUrl){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioAnalyser);audioAnalyser.connect(mixedAudio);audioAnalyser.connect(audioContext.destination);}}
+  if(!audioContext){audioContext=new AudioCtx();mixedAudio=audioContext.createMediaStreamDestination();audioAnalyser=audioContext.createAnalyser();audioAnalyser.fftSize=256;analyserData=new Uint8Array(audioAnalyser.frequencyBinCount);audioAnalyser.connect(mixedAudio);audioAnalyser.connect(audioContext.destination);}
   await audioContext.resume();
-  if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioAnalyser);audioAnalyser.connect(mixedAudio);audioAnalyser.connect(audioContext.destination);}
+  if(musicUrl&&!musicSource){musicSource=audioContext.createMediaElementSource(musicPreview);musicSource.connect(audioAnalyser);}
   if(musicUrl){const bounds=musicBounds();musicPreview.loop=false;musicPreview.pause();musicPreview.currentTime=bounds.start;if(Math.abs(musicPreview.currentTime-bounds.start)>0.05)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Could not seek to selected music section.')),5000);musicPreview.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});});}
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   currentStage='starting browser video recorder';
@@ -547,7 +547,7 @@ async function renderWebM(){
    // Local highlight scoring: compare low-resolution frames inside candidate
    // windows. Motion + visual detail are used as a lightweight proxy, not AI semantics.
    const shotsPerSource=Math.max(1,Math.min(10,Number(sceneCounts[sourceIndex])||1));
-   const outLen=sceneModes[sourceIndex]==='manual'?0:(autoSceneCount?Math.min(20,autoTimeBudget/autoSceneCount):0);const sourceLen=Math.min(duration,Math.max(0.5,outLen*1.8)),usable=Math.max(0,duration-sourceLen);
+   const outLen=sceneModes[sourceIndex]==='manual'?0:(autoSceneCount?Math.min(20,autoTimeBudget/autoSceneCount):0);const sourceLen=Math.max(0.05,Math.min(duration,Math.max(0.5,outLen*1.8),duration/shotsPerSource)),usable=Math.max(0,duration-sourceLen);
    if(sceneModes[sourceIndex]==='manual'){
     ensureManualRanges(sourceIndex);
     const ranges=manualSceneRanges[sourceIndex]||[];
@@ -555,7 +555,7 @@ async function renderWebM(){
     ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');if(end-start>20)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' is longer than 20 seconds. Shorten its Start–End range.');const sceneOutput=Math.max(1,Math.min(20,Number(range.outputDuration)||Math.min(20,end-start)));shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen:Math.min(sceneOutput,end-start),highlightScore:0,manual:true,manualRangeIndex:sceneIndex});});
     meta.removeAttribute('src');meta.load();continue;
    }
-   const candidateCount=Math.min(10,Math.max(shotsPerSource*3,3));
+   const candidateCount=Math.min(40,Math.max(shotsPerSource*4,12));
    const probeCanvas=document.createElement('canvas');probeCanvas.width=72;probeCanvas.height=72;
    const probeCtx=probeCanvas.getContext('2d',{willReadFrequently:true});
    const seekMeta=async(time)=>await new Promise((resolve,reject)=>{
@@ -590,28 +590,17 @@ async function renderWebM(){
    const chosen=[];
    for(const candidate of candidates){
     if(chosen.length>=shotsPerSource)break;
-    if(chosen.every(x=>Math.abs(x.start-candidate.start)>sourceLen*0.45))chosen.push(candidate);
+    if(chosen.every(x=>Math.abs(x.start-candidate.start)>=sourceLen*0.95))chosen.push(candidate);
    }
-   for(const candidate of candidates){if(chosen.length>=shotsPerSource)break;if(!chosen.includes(candidate))chosen.push(candidate);}
+   if(chosen.length<shotsPerSource)throw new Error('Could not find enough separate scenes in '+selectedFiles[sourceIndex].name+'. Reduce its scene count or use a longer video.');
    chosen.sort((a,b)=>a.start-b.start);
-   chosen.forEach(candidate=>shotPlan.push({sourceIndex,start:candidate.start,sourceLen,outLen,highlightScore:candidate.score}));
+   chosen.forEach(candidate=>shotPlan.push({sourceIndex,start:candidate.start,sourceLen,outLen:Math.min(outLen,sourceLen),highlightScore:candidate.score}));
    meta.removeAttribute('src');meta.load();
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
-  // Repeat only automatic excerpts when unique footage is shorter than requested.
-  // Manual selections are never duplicated.
-  const autoShots=shotPlan.filter(shot=>!shot.manual).map(shot=>({...shot}));
-  let plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
-  if(plannedDuration<audioTarget&&autoShots.length){
-   let cursor=0,guard=0;
-   while(plannedDuration<audioTarget-0.05&&guard<200){
-    const base=autoShots[cursor%autoShots.length],remaining=audioTarget-plannedDuration;
-    const copy={...base,outLen:Math.min(base.outLen,remaining),repeat:true};
-    if(copy.outLen<=0.05)break;
-    shotPlan.push(copy);plannedDuration+=copy.outLen;cursor++;guard++;
-   }
-  }
-  if(plannedDuration<audioTarget-0.5)throw new Error('Selected manual scenes plus available automatic footage total only '+plannedDuration.toFixed(1)+' seconds. Add more automatic videos or increase their scene count to reach '+audioTarget+' seconds. Manual scenes will not be repeated.');
+  // Do not pad by replaying earlier footage. Report when unique source footage is insufficient.
+  const plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
+  if(plannedDuration<audioTarget-0.5)throw new Error('Only '+plannedDuration.toFixed(1)+' seconds of unique footage are available for the selected '+audioTarget+' second reel. Add more footage or choose a shorter reel; scenes will not repeat.');
   target=audioTarget;
   let remainingOutput=target;
   for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
@@ -711,16 +700,16 @@ async function renderWebM(){
    drawFrame();
    let activeRenderSeconds=0;
    let lastVideoTime=video.currentTime;
-   let lastFrameProgressAt=performance.now();
+   let lastTickAt=performance.now();
+   let lastFrameProgressAt=lastTickAt;
    await new Promise((resolve,reject)=>{
     let frameId=0;
     const tick=()=>{
      try{
       if(video.error)throw decodeError();
       const now=performance.now();
-      // Never replay a selected excerpt to pad its duration. End the shot once
-      // its selected source range has been consumed; the next unique shot follows.
-      const sourceRangeEnded=video.ended||(shot.manual&&video.currentTime>=shot.start+shot.sourceLen-0.05);
+      const wallDelta=Math.max(0,Math.min(0.1,(now-lastTickAt)/1000));lastTickAt=now;
+      const sourceRangeEnded=video.ended||video.currentTime>=shot.start+shot.sourceLen-0.05;
       const frameReady=video.readyState>=2&&!video.seeking&&!video.paused&&!video.ended;
       const currentVideoTime=video.currentTime;
       const sourceDelta=currentVideoTime-lastVideoTime;
@@ -728,13 +717,13 @@ async function renderWebM(){
       // timeline. A stalled decoder must never turn one frozen frame into
       // several seconds of apparently successful output.
       if(frameReady&&sourceDelta>0.0005){
-       activeRenderSeconds=Math.min(shot.outLen,activeRenderSeconds+sourceDelta/Math.max(0.1,video.playbackRate));
+       activeRenderSeconds=Math.min(shot.outLen,activeRenderSeconds+wallDelta);
        lastVideoTime=currentVideoTime;
        lastFrameProgressAt=now;
       }else if(sourceDelta<0){
        lastVideoTime=currentVideoTime;
       }
-      if(sourceRangeEnded&&activeRenderSeconds<shot.outLen){video.pause();resolve();return;}
+      if(sourceRangeEnded&&activeRenderSeconds<shot.outLen-0.08){throw new Error('The source footage ended early in scene '+(shotIndex+1)+'. Reduce the scene count or choose a shorter reel.');}
       if(now-lastFrameProgressAt>12000&&activeRenderSeconds<shot.outLen){
        throw new Error('Phone video playback stopped advancing while exporting "'+activeClipName+'". The reel was stopped to prevent a frozen video.');
       }
