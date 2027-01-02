@@ -285,17 +285,18 @@ class MainActivity : Activity() {
     }
 
     inner class VideoExportBridge {
+        private var pendingVideoUri: Uri? = null
+        private var pendingVideoOutput: java.io.OutputStream? = null
+        private var pendingVideoName: String = ""
+
         @JavascriptInterface
-        fun saveVideoBase64(encoded: String, mimeType: String, requestedName: String): String {
-            return try {
-                if (encoded.isBlank()) throw IllegalArgumentException("The exported video is empty.")
+        fun beginSaveVideo(requestedName: String, mimeType: String): String = synchronized(this) {
+            try {
+                cancelPendingSave()
                 val safeName = requestedName.substringAfterLast('/').substringAfterLast('\\')
                     .replace(Regex("[^A-Za-z0-9._-]"), "_")
                     .ifBlank { "akshat-reel.webm" }
                 val mime = if (mimeType.startsWith("video/")) mimeType else "video/webm"
-                val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                if (bytes.isEmpty()) throw IllegalArgumentException("The exported video is empty.")
-
                 val values = ContentValues().apply {
                     put(MediaStore.Video.Media.DISPLAY_NAME, safeName)
                     put(MediaStore.Video.Media.MIME_TYPE, mime)
@@ -312,22 +313,76 @@ class MainActivity : Activity() {
                 val uri = contentResolver.insert(collection, values)
                     ?: throw IllegalStateException("Android could not create the video file.")
                 try {
-                    contentResolver.openOutputStream(uri, "w")?.use { output -> output.write(bytes) }
+                    val output = contentResolver.openOutputStream(uri, "w")
                         ?: throw IllegalStateException("Android could not open the video file.")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val completed = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
-                        contentResolver.update(uri, completed, null, null)
-                    }
+                    pendingVideoUri = uri
+                    pendingVideoOutput = output
+                    pendingVideoName = safeName
                 } catch (error: Exception) {
                     contentResolver.delete(uri, null, null)
                     throw error
                 }
-                JSONObject().put("ok", true).put("name", safeName).put("uri", uri.toString()).toString()
+                JSONObject().put("ok", true).toString()
             } catch (error: Exception) {
                 JSONObject().put("ok", false)
-                    .put("error", error.message ?: "Could not save the exported video.")
+                    .put("error", error.message ?: "Could not start saving the video.")
                     .toString()
             }
+        }
+
+        @JavascriptInterface
+        fun appendVideoChunk(encoded: String): Boolean = synchronized(this) {
+            try {
+                val output = pendingVideoOutput ?: return@synchronized false
+                if (encoded.isBlank()) return@synchronized true
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                if (bytes.isEmpty()) return@synchronized false
+                output.write(bytes)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun finishSaveVideo(): String = synchronized(this) {
+            val uri = pendingVideoUri
+                ?: return@synchronized JSONObject().put("ok", false).put("error", "No video save is in progress.").toString()
+            val name = pendingVideoName
+            try {
+                pendingVideoOutput?.flush()
+                pendingVideoOutput?.close()
+                pendingVideoOutput = null
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val completed = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+                    contentResolver.update(uri, completed, null, null)
+                }
+                pendingVideoUri = null
+                pendingVideoName = ""
+                JSONObject().put("ok", true).put("name", name).put("uri", uri.toString()).toString()
+            } catch (error: Exception) {
+                try { pendingVideoOutput?.close() } catch (_: Exception) { }
+                pendingVideoOutput = null
+                contentResolver.delete(uri, null, null)
+                pendingVideoUri = null
+                pendingVideoName = ""
+                JSONObject().put("ok", false)
+                    .put("error", error.message ?: "Could not finish saving the video.")
+                    .toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun cancelSaveVideo() = synchronized(this) {
+            cancelPendingSave()
+        }
+
+        private fun cancelPendingSave() {
+            try { pendingVideoOutput?.close() } catch (_: Exception) { }
+            pendingVideoOutput = null
+            pendingVideoUri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
+            pendingVideoUri = null
+            pendingVideoName = ""
         }
     }
 
