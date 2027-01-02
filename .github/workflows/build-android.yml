@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
-          key: ai-reel-studio-debug-signing-v2
+          key: ai-reel-studio-debug-signing-v1
       - name: Ensure and verify stable Android signing key
         shell: bash
         run: |
