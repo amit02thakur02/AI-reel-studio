@@ -29,12 +29,12 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
  <input id="previewSeek" type="range" min="0" max="1000" value="0" style="width:100%;accent-color:var(--accent);margin-top:8px">
  <div class="small">Drag the bar to move forward or backward in the video.</div>
 </div>
-<div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="120 seconds">120 seconds · 2 minutes</option><option value="90 seconds">90 seconds · 1.5 minutes</option><option value="60 seconds" selected>60 seconds · 1 minute</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option><option value="ai">Smart highlights · on-device scan</option></select></div></div>
+<div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="exportQuality">Export quality</label><select id="exportQuality"><option value="720p" selected>HD ready · 720p (smooth)</option><option value="1080p">Full HD · 1080p</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="120 seconds">120 seconds · 2 minutes</option><option value="90 seconds">90 seconds · 1.5 minutes</option><option value="60 seconds" selected>60 seconds · 1 minute</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option><option value="ai">Smart highlights · on-device scan</option></select></div></div>
 <div style="margin-top:12px"><label class="small" for="reelStyle">Video style</label><select id="reelStyle"><option value="natural">Natural · Original colours</option><option value="cinematic">Cinematic · Film look</option><option value="emotional">Emotional · Soft & warm</option><option value="birthday">Birthday celebration · Festive glow</option><option value="vintage">Vintage · Retro look</option></select><p class="small" id="styleDescription">Keep the original look of your clips.</p></div>
 </section>
 <section class="card wide">
 <h2>03 · Story, motion & visual effects</h2>
-<p>Choose a story mood and let the editor apply a matching visual treatment, or set the motion and look manually.</p>
+<p>Choose a story mood and let the editor apply visible motion and colour treatments, or select zoom, pan, slow/fast motion and visual look manually. Effects are baked into the exported video.</p>
 <div class="row"><div><label class="small" for="storyMode">Story theme</label><select id="storyMode">
 <option value="auto">Auto story mood</option><option value="father-son">Father & son bond</option><option value="love">Love</option><option value="couple">Husband & wife love</option><option value="mother-son">Mother & son love</option><option value="birthday">Birthday occasion</option><option value="peace">Peace</option><option value="life">Life journey</option><option value="friendship">Friendship</option><option value="family">Family</option><option value="emotional">Emotional</option><option value="happy">Happy moments</option><option value="brother">Brother bond</option>
 </select></div><div><label class="small" for="effectMode">Effect control</label><select id="effectMode"><option value="auto">Auto effects</option><option value="manual">Manual effects</option></select></div></div>
@@ -259,12 +259,12 @@ const storyMode=document.getElementById('storyMode'),effectMode=document.getElem
 function updateEffectDescription(){
  const story=storyMode.options[storyMode.selectedIndex].text;
  const mode=effectMode.value==='auto'?'Automatic':'Manual';
- effectDescription.textContent=mode+' mode · '+story+'. '+(syncMode.value==='audio'?'Audio-led timing selected.':syncMode.value==='beat'?'Beat-feel visual pulse selected.':'Video-led timing selected.')+' Story-based person/scene recognition is not enabled yet.';
+ effectDescription.textContent=mode+' mode · '+story+'. Motion: '+(motionEffect.value==='auto'?'automatic mix':motionEffect.options[motionEffect.selectedIndex].text)+'. Look: '+(visualEffect.options[visualEffect.selectedIndex].text)+'. Effects are rendered into the export; portrait framing uses a centred 9:16 crop.';
 }
 [storyMode,effectMode,motionEffect,visualEffect,syncMode,effectStrength].forEach(el=>el.addEventListener('change',updateEffectDescription));
 updateEffectDescription();
 function effectForShot(index){
- const automatic=effectMode.value==='auto'||motionEffect.value==='auto';
+ const automatic=motionEffect.value==='auto';
  const motionList=['zoom-in','pan','zoom-out','slow-fast','fast-slow'];
  const visualList=['bright','portrait','warm','vivid','cinematic'];
  return {
@@ -438,10 +438,13 @@ async function renderWebM(){
  renderStatus.textContent='Preparing video converter…';
  const canvas=document.createElement('canvas');
  const ratio=document.getElementById('ratio').value;
- canvas.width=ratio==='16:9'?1280:720;
- canvas.height=ratio==='4:5'?900:ratio==='16:9'?720:1280;
- const ctx=canvas.getContext('2d');
+ const exportQuality=document.getElementById('exportQuality').value;
+ const baseResolution=exportQuality==='1080p'?1080:720;
+ canvas.width=ratio==='16:9'?(exportQuality==='1080p'?1920:1280):baseResolution;
+ canvas.height=ratio==='4:5'?Math.round(baseResolution*1.25):ratio==='16:9'?(exportQuality==='1080p'?1080:720):Math.round(baseResolution*16/9);
+ const ctx=canvas.getContext('2d',{alpha:false});
  if(!ctx)throw new Error('Could not create the video canvas.');
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  let video=null;
  const stream=canvas.captureStream(30);
  const mime=['video/mp4;codecs=avc1.424028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
@@ -505,7 +508,7 @@ async function renderWebM(){
   if(musicUrl){const bounds=musicBounds();musicPreview.loop=false;musicPreview.pause();musicPreview.currentTime=bounds.start;if(Math.abs(musicPreview.currentTime-bounds.start)>0.05)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Could not seek to selected music section.')),5000);musicPreview.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});});}
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   currentStage='starting browser video recorder';
-  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});
+  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:exportQuality==='1080p'?8500000:4500000,audioBitsPerSecond:160000});
   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
   // Start capture before drawing the first montage frame; otherwise the browser
   // may stop with no recorded chunks after the final frame.
@@ -601,7 +604,7 @@ async function renderWebM(){
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
    const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
    const selectedEffects=effectForShot(shotIndex);
-   const playbackSpeed=shot.manual?1:(selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:[1.08,1.16,1.24,1.12][shotIndex%4]);
+   const playbackSpeed=selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:1;
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
@@ -628,12 +631,12 @@ async function renderWebM(){
     const progress=Math.min(1,Math.max(0,(video.currentTime-shot.start)/Math.max(0.1,shot.sourceLen)));
     const strength=effectStrength.value==='soft'?0.045:effectStrength.value==='strong'?0.16:0.09;
     const motion=selectedEffects.motion;
-    let zoom=1.035;
-    if(motion==='zoom-in')zoom+=progress*strength;
-    else if(motion==='zoom-out')zoom+=((1-progress)*strength);
-    else if(motion==='pan')zoom+=strength*0.55;
+    let zoom=1;
+    if(motion==='zoom-in')zoom+=progress*strength*1.45;
+    else if(motion==='zoom-out')zoom+=(1-progress)*strength*1.45;
+    else if(motion==='pan')zoom+=strength*0.5;
     else if(motion==='shake')zoom+=strength*0.65;
-    else zoom+=progress*strength*0.45;
+    else if(motion==='slow-fast'||motion==='fast-slow')zoom+=progress*strength*0.25;
     if(syncMode.value==='beat'&&audioAnalyser&&analyserData){audioAnalyser.getByteFrequencyData(analyserData);let energy=0;for(let i=0;i<analyserData.length;i++)energy+=analyserData[i];const pulse=energy/Math.max(1,analyserData.length)/255;zoom+=pulse*strength*0.22;}
     const scale=Math.max(canvas.width/vw,canvas.height/vh)*zoom;
     let dx=(canvas.width-vw*scale)/2,dy=(canvas.height-vh*scale)/2;
@@ -644,7 +647,7 @@ async function renderWebM(){
     ctx.save();ctx.fillStyle='#080910';ctx.fillRect(0,0,canvas.width,canvas.height);
     const visual=selectedEffects.visual;
     const filters={natural:'saturate(1.08) contrast(1.04)',cinematic:'contrast(1.24) saturate(0.9) brightness(0.96)',emotional:'saturate(0.9) sepia(0.15) brightness(1.07)',birthday:'saturate(1.42) contrast(1.12) brightness(1.08)',vintage:'sepia(0.38) contrast(1.02) saturate(0.82)',bright:'brightness(1.18) contrast(1.08) saturate(1.12)',portrait:'brightness(1.08) contrast(1.08) saturate(1.12)', 'bw-portrait':'grayscale(1) contrast(1.2) brightness(1.05)',warm:'sepia(0.12) saturate(1.08) brightness(1.06)',vivid:'saturate(1.45) contrast(1.12) brightness(1.04)'};
-    ctx.filter=filters[visual]||filters[style]||'none';
+    ctx.filter=visual==='none'?'none':(filters[visual]||filters[style]||'none');
     ctx.drawImage(video,dx,dy,dw,dh);ctx.filter='none';
     if(visual==='portrait'||visual==='bw-portrait'){
      const vignette=ctx.createRadialGradient(canvas.width/2,canvas.height*.48,canvas.width*.12,canvas.width/2,canvas.height*.48,canvas.width*.72);
