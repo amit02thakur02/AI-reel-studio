@@ -3,6 +3,9 @@ package com.akshat.reelstudio
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import android.database.Cursor
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +39,7 @@ class MainActivity : Activity() {
             }
         }
         web.addJavascriptInterface(AudioLibraryBridge(), "AndroidAudio")
+        web.addJavascriptInterface(VideoExportBridge(), "AndroidExport")
         setContentView(web)
         web.loadUrl("https://ai-reel-studio-by-akshat.onrender.com")
     }
@@ -82,6 +86,53 @@ class MainActivity : Activity() {
                 val bytes = contentResolver.openInputStream(parsed)?.use { it.readBytes() } ?: return ""
                 Base64.encodeToString(bytes, Base64.NO_WRAP)
             } catch (_: Exception) { "" }
+        }
+    }
+
+    inner class VideoExportBridge {
+        @JavascriptInterface
+        fun saveVideoBase64(encoded: String, mimeType: String, requestedName: String): String {
+            return try {
+                if (encoded.isBlank()) throw IllegalArgumentException("The exported video is empty.")
+                val safeName = requestedName.substringAfterLast('/').substringAfterLast('\\\\')
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    .ifBlank { "akshat-reel.webm" }
+                val mime = if (mimeType.startsWith("video/")) mimeType else "video/webm"
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                if (bytes.isEmpty()) throw IllegalArgumentException("The exported video is empty.")
+
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, safeName)
+                    put(MediaStore.Video.Media.MIME_TYPE, mime)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/AI Reel Studio")
+                        put(MediaStore.Video.Media.IS_PENDING, 1)
+                    }
+                }
+                val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                } else {
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                }
+                val uri = contentResolver.insert(collection, values)
+                    ?: throw IllegalStateException("Android could not create the video file.")
+                try {
+                    contentResolver.openOutputStream(uri, "w")?.use { output -> output.write(bytes) }
+                        ?: throw IllegalStateException("Android could not open the video file.")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val completed = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+                        contentResolver.update(uri, completed, null, null)
+                    }
+                } catch (error: Exception) {
+                    contentResolver.delete(uri, null, null)
+                    throw error
+                }
+                JSONObject().put("ok", true).put("name", safeName).put("uri", uri.toString()).toString()
+            } catch (error: Exception) {
+                JSONObject().put("ok", false)
+                    .put("error", error.message ?: "Could not save the exported video.")
+                    .toString()
+            }
         }
     }
 
