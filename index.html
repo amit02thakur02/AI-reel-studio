@@ -513,12 +513,8 @@ async function renderWebM(){
   // Start capture before drawing the first montage frame; otherwise the browser
   // may stop with no recorded chunks after the final frame.
   recorder.start(1000);
-  if(musicUrl){const bounds=musicBounds();
-    // Loop the selected song section so it covers the complete reel.
-    musicPreview.loop=false;
-    musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.12){musicPreview.currentTime=bounds.start;if(musicPreview.paused)musicPreview.play().catch(()=>{});}};
-    musicPreview.onended=()=>{musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});};
-    try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}}
+  // Music playback is intentionally started only after clip analysis is complete,
+  // immediately before rendering, so analysis time cannot consume the chosen song.
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
@@ -615,6 +611,13 @@ async function renderWebM(){
   target=Math.min(audioTarget,plannedDuration);
   let remainingOutput=target;
   for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
+  // Start/loop music at the actual montage start, not during slow clip analysis.
+  if(musicUrl){const bounds=musicBounds();
+   musicPreview.pause();musicPreview.loop=false;musicPreview.currentTime=bounds.start;
+   musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.12){musicPreview.pause();musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});}};
+   musicPreview.onended=()=>{musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});};
+   try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}
+  }
   // Preserve upload order: the first selected video remains the opening shot.
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
    const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
@@ -688,14 +691,9 @@ async function renderWebM(){
      try{
       if(video.error)throw decodeError();
       const now=performance.now();
-      // Restart a short source excerpt when its end is reached.
-      if((video.ended||(shot.manual&&video.currentTime>=shot.start+shot.sourceLen-0.05))&&activeRenderSeconds<shot.outLen){
-       video.pause();
-       video.currentTime=Math.min(shot.start,Math.max(0,video.duration-0.1));
-       lastVideoTime=video.currentTime;
-       lastFrameProgressAt=now;
-       video.play().catch(()=>{});
-      }
+      // Never replay a selected excerpt to pad its duration. End the shot once
+      // its selected source range has been consumed; the next unique shot follows.
+      const sourceRangeEnded=video.ended||(shot.manual&&video.currentTime>=shot.start+shot.sourceLen-0.05);
       const frameReady=video.readyState>=2&&!video.seeking&&!video.paused&&!video.ended;
       const currentVideoTime=video.currentTime;
       const sourceDelta=currentVideoTime-lastVideoTime;
@@ -709,6 +707,7 @@ async function renderWebM(){
       }else if(sourceDelta<0){
        lastVideoTime=currentVideoTime;
       }
+      if(sourceRangeEnded&&activeRenderSeconds<shot.outLen){video.pause();resolve();return;}
       if(now-lastFrameProgressAt>12000&&activeRenderSeconds<shot.outLen){
        throw new Error('Phone video playback stopped advancing while exporting "'+activeClipName+'". The reel was stopped to prevent a frozen video.');
       }
