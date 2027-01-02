@@ -657,5 +657,39 @@ async function renderWebM(){
 }
 renderButton.addEventListener('click',renderWebM);
 
+// Android WebView does not reliably download blob: URLs through an anchor.
+// Hand the completed Blob to the native MediaStore bridge so it is saved in
+// Movies/AI Reel Studio and appears in the device gallery/file manager.
+downloadReel.addEventListener('click',async event=>{
+ if(!window.AndroidExport||!renderedUrl)return;
+ event.preventDefault();
+ downloadReel.style.pointerEvents='none';
+ const originalLabel=downloadReel.textContent;
+ downloadReel.textContent='Saving reel to your phone…';
+ try{
+  const response=await fetch(renderedUrl);
+  if(!response.ok)throw new Error('Could not read the rendered video.');
+  const blob=await response.blob();
+  if(!blob.size)throw new Error('The rendered video is empty.');
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  let binary='';
+  const chunkSize=0x8000;
+  for(let offset=0;offset<bytes.length;offset+=chunkSize){
+   binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+chunkSize,bytes.length)));
+  }
+  const resultText=AndroidExport.saveVideoBase64(btoa(binary),blob.type||'video/webm',downloadReel.download||'akshat-reel.webm');
+  let result;
+  try{result=JSON.parse(resultText||'{}');}catch(_){throw new Error('Android could not confirm the saved video.');}
+  if(!result.ok)throw new Error(result.error||'Android could not save the video.');
+  renderStatus.textContent='Export complete · saved to Movies/AI Reel Studio · '+(result.name||downloadReel.download)+'.';
+  downloadReel.textContent='✓ Saved to your phone';
+ }catch(error){
+  renderStatus.textContent='Video was created, but saving to the phone failed: '+(error&&error.message?error.message:String(error));
+  downloadReel.textContent=originalLabel;
+ }finally{
+  downloadReel.style.pointerEvents='';
+ }
+});
+
 window.addEventListener('beforeunload',()=>{if(renderedUrl)URL.revokeObjectURL(renderedUrl);urls.forEach(URL.revokeObjectURL);if(musicUrl)URL.revokeObjectURL(musicUrl)});
 </script></body></html>
