@@ -530,7 +530,21 @@ async function renderWebM(){
   // Build a punchy montage: several short excerpts from different positions in every source.
   // This is timeline sampling, not semantic AI highlight detection.
   // Use the scene count selected individually for each uploaded video.
-  const totalScenes=sceneCounts.reduce((sum,count)=>sum+Math.max(1,Math.min(10,Number(count)||6)),0);
+  // Preserve all manual trims exactly; automatic videos use only the remaining reel time.
+  let manualPlannedDuration=0,autoSceneCount=0;
+  for(let i=0;i<selectedFiles.length;i++){
+   const count=Math.max(1,Math.min(10,Number(sceneCounts[i])||6));
+   if(sceneModes[i]==='manual'){
+    ensureManualRanges(i);
+    for(const range of (manualSceneRanges[i]||[])){
+     const start=Math.max(0,Number(range.start)||0),end=Math.max(0,Number(range.end)||0);
+     const chosen=Math.max(1,Math.min(20,Number(range.outputDuration)||Math.min(20,end-start)));
+     manualPlannedDuration+=Math.min(chosen,Math.max(0,end-start));
+    }
+   }else autoSceneCount+=count;
+  }
+  if(manualPlannedDuration>audioTarget+0.05)throw new Error('Your manual scenes total '+manualPlannedDuration.toFixed(1)+' sec, longer than the selected '+audioTarget+' sec reel. Reduce manual scene duration or choose a longer reel.');
+  const autoTimeBudget=Math.max(0,audioTarget-manualPlannedDuration);
   const shotPlan=[];
   for(let sourceIndex=0;sourceIndex<selectedFiles.length;sourceIndex++){
    const meta=document.createElement('video');meta.preload='metadata';meta.src=exportUrls[sourceIndex];
@@ -545,7 +559,7 @@ async function renderWebM(){
    // Local highlight scoring: compare low-resolution frames inside candidate
    // windows. Motion + visual detail are used as a lightweight proxy, not AI semantics.
    const shotsPerSource=Math.max(1,Math.min(10,Number(sceneCounts[sourceIndex])||1));
-   const outLen=Math.min(20,target/Math.max(1,totalScenes));const sourceLen=Math.min(duration,outLen*1.16),usable=Math.max(0,duration-sourceLen);
+   const outLen=sceneModes[sourceIndex]==='manual'?0:(autoSceneCount?Math.min(20,autoTimeBudget/autoSceneCount):0);const sourceLen=Math.min(duration,Math.max(0.5,outLen*1.16)),usable=Math.max(0,duration-sourceLen);
    if(sceneModes[sourceIndex]==='manual'){
     ensureManualRanges(sourceIndex);
     const ranges=manualSceneRanges[sourceIndex]||[];
@@ -596,18 +610,8 @@ async function renderWebM(){
    meta.removeAttribute('src');meta.load();
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
-  let plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
-  // If the chosen clips are shorter than the requested reel, repeat the complete montage in upload order.
-  // Never loop a single manual trim internally; finish every selected video/scene before the montage repeats.
-  if(plannedDuration<audioTarget&&shotPlan.length){
-   const originalPlan=shotPlan.slice();let repeatIndex=0;
-   while(plannedDuration<audioTarget&&repeatIndex<240){
-    const original=originalPlan[repeatIndex%originalPlan.length];
-    const outLen=Math.min(original.outLen,audioTarget-plannedDuration);
-    if(outLen<=0)break;
-    shotPlan.push({...original,outLen,repeat:true});plannedDuration+=outLen;repeatIndex++;
-   }
-  }
+  const plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
+  // Never repeat selected footage. Keep the actual unique montage duration.
   target=Math.min(audioTarget,plannedDuration);
   let remainingOutput=target;
   for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
