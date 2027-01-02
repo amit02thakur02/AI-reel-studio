@@ -84,6 +84,21 @@ document.getElementById('previewMusicTrim').addEventListener('click',async()=>{c
 musicPreview.addEventListener('timeupdate',()=>{if(!musicPreview.paused&&musicPreview.currentTime>=musicBounds().end){musicPreview.pause();musicPreview.currentTime=musicBounds().start;}});
 document.getElementById('resetMusicTrim').addEventListener('click',()=>{musicTrimStart.value='0';musicTrimEnd.value=String(Math.min(60,Number(musicPreview.duration)||60));updateMusicSelection();musicPreview.pause();musicPreview.currentTime=0;});
 musicFile.addEventListener('change',async()=>{const f=musicFile.files[0];if(!f)return;applyMusic(f,f.name);try{await storeMusic(f);}catch(e){musicStatus.textContent='Music selected for this session. Device save was unavailable.';}});
+if(window.AndroidAudio){
+ musicFile.addEventListener('click',event=>{event.preventDefault();try{AndroidAudio.pickAudio();}catch(_){musicStatus.textContent='Android music picker could not open. Use Browse available audio below.';}});
+ window.onNativeAudioSelected=async payloadText=>{
+  try{
+   const payload=JSON.parse(payloadText),binary=atob(payload.base64||''),bytes=new Uint8Array(binary.length);
+   for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+   const blob=new Blob([bytes],{type:payload.mime||'audio/mpeg'});
+   if(!blob.size)throw new Error('Selected audio file is empty.');
+   applyMusic(blob,payload.name||'Selected music');
+   try{await storeMusic(blob);}catch(_){musicStatus.textContent='Music selected for this session. Device save was unavailable.';}
+  }catch(error){musicStatus.textContent='Could not load selected music: '+(error.message||'Unknown error');}
+ };
+ window.onNativeAudioPickerCancelled=()=>{musicStatus.textContent='Music selection cancelled.';};
+ window.onNativeAudioPickerError=message=>{musicStatus.textContent=message||'Could not open Android music picker.';};
+}
 const availableAudioButton=document.getElementById('availableAudioButton'),availableAudioList=document.getElementById('availableAudioList');
 if(window.AndroidAudio){availableAudioButton.style.display='block';}
 function formatTrackTime(ms){const sec=Math.floor((Number(ms)||0)/1000);return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
