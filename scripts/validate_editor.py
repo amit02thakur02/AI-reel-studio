@@ -55,6 +55,7 @@ required = [
     "sceneCounts", "manualSceneRanges", "renderSlots", "shotPlan",
     "MediaRecorder", "captureStream", "musicSource.loop",
     "musicSource.start", "recorder.pause()", "recorder.resume()",
+    "audioContext.suspend()", "audioContext.resume()",
     "Math.abs(rendered-target)>0.75", "AndroidExport.beginSaveVideo",
     "AndroidAudio.pickAudio", "speedRamp", "musicBounds"
 ]
