@@ -678,7 +678,9 @@ async function renderWebM(){
   if(preparations[2])await preparations[2];
   // Start/loop music only after the first two shots are ready.
   if(musicUrl){
-   try{musicSource.start(0,musicBounds().start);}
+   const bounds=musicBounds();
+    if(syncMode.value==='video')musicSource.start(0,bounds.start,Math.max(0.05,bounds.end-bounds.start));
+    else musicSource.start(0,bounds.start);
    catch(_){throw new Error('Background music could not start in the export. Please reselect the music file and try again.');}
   }
   stopped=new Promise((resolve,reject)=>{
@@ -689,7 +691,9 @@ async function renderWebM(){
    const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex,slotIndex=shotIndex%3;
    await preparations[shotIndex];
    const selectedEffects=effectForShot(shotIndex);
-   let playbackSpeed=shot.manual?1:(selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:1);
+   const speedRamp=!shot.manual&&(selectedEffects.motion==='slow-fast'||selectedEffects.motion==='fast-slow');
+   const rampAverageSpeed=1.175;
+   let playbackSpeed=shot.manual?1:(speedRamp?rampAverageSpeed:selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:1);
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
@@ -700,7 +704,8 @@ async function renderWebM(){
    // reduce that shot's rate rather than ending it early and shortening the reel.
    const availableSourceSeconds=Math.max(0,Math.min(shot.sourceLen,video.duration-shot.start));
    if(!shot.manual&&shot.outLen>0&&availableSourceSeconds/shot.outLen<playbackSpeed){playbackSpeed=Math.max(0.1,availableSourceSeconds/shot.outLen);}
-   // Match source playback time to the intended output duration at this shot's speed.
+   const rampScale=speedRamp?playbackSpeed/rampAverageSpeed:1;
+   // Match source playback time to the intended output duration at this shot's average speed.
    shot.sourceLen=shot.manual?Math.max(0.05,Math.min(shot.sourceLen,availableSourceSeconds)):Math.min(Math.max(0.05,availableSourceSeconds),shot.outLen*playbackSpeed);
    video.playbackRate=playbackSpeed;
    const frameDeadline=Date.now()+15000;
@@ -777,8 +782,10 @@ async function renderWebM(){
        throw new Error('Phone video playback stopped advancing while exporting "'+activeClipName+'". The reel was stopped to prevent a frozen video.');
       }
       const rampProgress=Math.min(1,Math.max(0,activeRenderSeconds/Math.max(.01,shot.outLen)));
-      if(selectedEffects.motion==='slow-fast')video.playbackRate=0.55+1.25*rampProgress;
-      else if(selectedEffects.motion==='fast-slow')video.playbackRate=1.8-1.25*rampProgress;
+      if(speedRamp&&!shot.manual){
+       if(selectedEffects.motion==='slow-fast')video.playbackRate=(0.55+1.25*rampProgress)*rampScale;
+       else video.playbackRate=(1.8-1.25*rampProgress)*rampScale;
+      }
       drawFrame();
       renderStatus.textContent='Rendering scene '+(shotIndex+1)+' of '+shotPlan.length+' · '+Math.min(100,Math.round(((rendered+activeRenderSeconds)/target)*100))+'%';
       if(activeRenderSeconds>=shot.outLen){video.pause();resolve();return;}
