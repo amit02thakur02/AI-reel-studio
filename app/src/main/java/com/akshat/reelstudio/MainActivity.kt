@@ -13,6 +13,8 @@ import android.os.Bundle
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.ValueCallback
+import android.net.Uri
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.app.ActivityCompat
@@ -24,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private val permissionRequest = 4102
     private val audioPickerRequest = 4103
+    private val videoPickerRequest = 4104
+    private var pendingVideoCallback: ValueCallback<Array<Uri>>? = null
     private fun audioPermission(): String = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     private fun hasAudioPermission() = ContextCompat.checkSelfPermission(this, audioPermission()) == PackageManager.PERMISSION_GRANTED
 
@@ -33,7 +37,25 @@ class MainActivity : Activity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView?, filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?): Boolean {
+                pendingVideoCallback?.onReceiveValue(null)
+                pendingVideoCallback = filePathCallback
+                return try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "video/*"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    startActivityForResult(intent, videoPickerRequest)
+                    true
+                } catch (_: Exception) {
+                    pendingVideoCallback?.onReceiveValue(null)
+                    pendingVideoCallback = null
+                    false
+                }
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 return url == null || !url.startsWith("https://ai-reel-studio-by-akshat.onrender.com/")
@@ -47,6 +69,21 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == videoPickerRequest) {
+            val callback = pendingVideoCallback
+            pendingVideoCallback = null
+            if (callback == null) return
+            if (resultCode != RESULT_OK || data == null) {
+                callback.onReceiveValue(null)
+                return
+            }
+            val selected = mutableListOf<Uri>()
+            data.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) selected.add(clip.getItemAt(i).uri)
+            } ?: data.data?.let { selected.add(it) }
+            callback.onReceiveValue(if (selected.isEmpty()) null else selected.toTypedArray())
+            return
+        }
         if (requestCode != audioPickerRequest) return
         if (resultCode != RESULT_OK || data?.data == null) {
             web.evaluateJavascript("window.onNativeAudioPickerCancelled && window.onNativeAudioPickerCancelled()", null)
@@ -183,6 +220,12 @@ class MainActivity : Activity() {
                     .toString()
             }
         }
+    }
+
+    override fun onDestroy() {
+        pendingVideoCallback?.onReceiveValue(null)
+        pendingVideoCallback = null
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Android")
