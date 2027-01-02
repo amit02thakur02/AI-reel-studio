@@ -510,15 +510,7 @@ async function renderWebM(){
   currentStage='starting browser video recorder';
   recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:exportQuality==='1080p'?6000000:3500000,audioBitsPerSecond:160000});
   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
-  // Start capture before drawing the first montage frame; otherwise the browser
-  // may stop with no recorded chunks after the final frame.
-  recorder.start(1000);
-  // Music playback is intentionally started only after clip analysis is complete,
-  // immediately before rendering, so analysis time cannot consume the chosen song.
-  stopped=new Promise((resolve,reject)=>{
-   recorder.addEventListener('stop',resolve,{once:true});
-   recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
-  });
+  // Recorder starts after clip analysis and timeline planning to exclude analysis delays.
   const durationChoice=document.getElementById('duration').value;
   const baseTarget=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:durationChoice==='90 seconds'?90:durationChoice==='120 seconds'?120:60;
   const audioTarget=baseTarget; // The chosen reel length is authoritative in every timing mode; music loops to cover it.
@@ -606,9 +598,21 @@ async function renderWebM(){
    meta.removeAttribute('src');meta.load();
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
-  const plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
-  // Never repeat selected footage. Keep the actual unique montage duration.
-  target=Math.min(audioTarget,plannedDuration);
+  // Repeat only automatic excerpts when unique footage is shorter than requested.
+  // Manual selections are never duplicated.
+  const autoShots=shotPlan.filter(shot=>!shot.manual).map(shot=>({...shot}));
+  let plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
+  if(plannedDuration<audioTarget&&autoShots.length){
+   let cursor=0,guard=0;
+   while(plannedDuration<audioTarget-0.05&&guard<200){
+    const base=autoShots[cursor%autoShots.length],remaining=audioTarget-plannedDuration;
+    const copy={...base,outLen:Math.min(base.outLen,remaining),repeat:true};
+    if(copy.outLen<=0.05)break;
+    shotPlan.push(copy);plannedDuration+=copy.outLen;cursor++;guard++;
+   }
+  }
+  if(plannedDuration<audioTarget-0.5)throw new Error('Selected manual scenes plus available automatic footage total only '+plannedDuration.toFixed(1)+' seconds. Add more automatic videos or increase their scene count to reach '+audioTarget+' seconds. Manual scenes will not be repeated.');
+  target=audioTarget;
   let remainingOutput=target;
   for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
   // Start/loop music at the actual montage start, not during slow clip analysis.
@@ -618,11 +622,16 @@ async function renderWebM(){
    musicPreview.onended=()=>{musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});};
    try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}
   }
+  stopped=new Promise((resolve,reject)=>{
+   recorder.addEventListener('stop',resolve,{once:true});
+   recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
+  });
+  recorder.start(1000);
   // Preserve upload order: the first selected video remains the opening shot.
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
    const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
    const selectedEffects=effectForShot(shotIndex);
-   const playbackSpeed=selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:1;
+   const playbackSpeed=shot.manual?1:(selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:1);
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
@@ -741,7 +750,7 @@ async function renderWebM(){
   const isMp4=mime.toLowerCase().includes('mp4');
   downloadReel.download=isMp4?'akshat-reel.mp4':'akshat-reel.webm';
   downloadReel.textContent='⬇ Download your reel ('+(blob.size/1048576).toFixed(1)+' MB · '+(isMp4?'MP4':'WebM')+')';downloadReel.hidden=false;
-  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · '+(isMp4?'MP4':'WebM')+'. '+(shotPlan.some(shot=>shot.repeat)?'Selected manual trim ranges were repeated to reach the chosen reel length. ':'')+(musicUrl?'Background music is mixed into the export.':'No background music selected.');
+  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · '+(isMp4?'MP4':'WebM')+'. '+(shotPlan.some(shot=>shot.repeat)?'Only automatic scenes were reused; manual selections played once. ':'')+(musicUrl?'Background music is mixed into the export.':'No background music selected.');
  }catch(error){
   if(activeClipAudioSource){try{activeClipAudioSource.disconnect();}catch(_){}activeClipAudioSource=null;}
   if(recorder&&recorder.state!=='inactive'){try{recorder.stop();}catch(_){}}
