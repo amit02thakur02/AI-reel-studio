@@ -465,7 +465,12 @@ async function renderWebM(){
   // Start capture before drawing the first montage frame; otherwise the browser
   // may stop with no recorded chunks after the final frame.
   recorder.start(1000);
-  if(musicUrl){const bounds=musicBounds();musicPreview.ontimeupdate=()=>{if(!musicPreview.paused&&musicPreview.currentTime>=bounds.end){musicPreview.pause();}};try{await musicPreview.play();}catch(_){renderStatus.textContent='Music playback could not start; continuing with original clip audio.';}}
+  if(musicUrl){const bounds=musicBounds();
+    // Loop the selected song section so it covers the complete reel.
+    musicPreview.loop=false;
+    musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.04){musicPreview.currentTime=bounds.start;}};
+    musicPreview.onended=()=>{musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});};
+    try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}}
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
@@ -476,8 +481,9 @@ async function renderWebM(){
   const target=audioTarget;
   // Build a punchy montage: several short excerpts from different positions in every source.
   // This is timeline sampling, not semantic AI highlight detection.
-  const shotLength=target<=15?1.8:2.4;
-  const shotsPerSource=Math.max(1,Math.ceil((target/selectedFiles.length)/shotLength));
+  const shotLength=target;
+  // One continuous excerpt per uploaded source preserves upload order.
+  const shotsPerSource=1;
   const shotPlan=[];
   for(let sourceIndex=0;sourceIndex<selectedFiles.length;sourceIndex++){
    const meta=document.createElement('video');meta.preload='metadata';meta.src=exportUrls[sourceIndex];
@@ -535,16 +541,7 @@ async function renderWebM(){
    meta.removeAttribute('src');meta.load();
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
-  // Interleave sources so the reel keeps changing scenes instead of showing
-  // all excerpts from one source before moving to the next.
-  const bySource=Array.from({length:selectedFiles.length},(_,sourceIndex)=>shotPlan.filter(shot=>shot.sourceIndex===sourceIndex));
-  const interleaved=[];
-  for(let round=0;round<shotsPerSource;round++){
-   for(let sourceIndex=0;sourceIndex<bySource.length;sourceIndex++){
-    if(bySource[sourceIndex][round])interleaved.push(bySource[sourceIndex][round]);
-   }
-  }
-  shotPlan.splice(0,shotPlan.length,...interleaved);
+  // Preserve upload order: the first selected video remains the opening shot.
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
    const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
    const selectedEffects=effectForShot(shotIndex);
@@ -552,8 +549,8 @@ async function renderWebM(){
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
-   video=document.createElement('video');video.muted=false;video.defaultMuted=false;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
-   const clipAudioSource=audioContext.createMediaElementSource(video);activeClipAudioSource=clipAudioSource;clipAudioSource.connect(mixedAudio);
+   video=document.createElement('video');video.muted=true;video.defaultMuted=true;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
+   // Source-video audio is excluded; only selected background music is mixed.
    video.src=exportUrls[sourceIndex];video.load();
    await waitForReadyState(1,'loadedmetadata');
    // Match source playback time to the intended output duration at this shot's speed.
@@ -565,7 +562,6 @@ async function renderWebM(){
     video.addEventListener('seeked',ready,{once:true});video.addEventListener('error',fail,{once:true});video.currentTime=Math.min(shot.start,Math.max(0,video.duration-0.1));
    });
    video.playbackRate=playbackSpeed;
-   try{await video.play();}catch(e){if(video.error)throw decodeError();throw new Error('Phone could not start '+activeClipName+'. Try MP4 (H.264/AAC).');}
    const frameDeadline=Date.now()+15000;
    while((video.readyState<2||!video.videoWidth||!video.videoHeight)&&Date.now()<frameDeadline){if(video.error)throw decodeError();await new Promise(resolve=>setTimeout(resolve,100));}
    if(video.error)throw decodeError();
@@ -639,7 +635,7 @@ async function renderWebM(){
     frameId=requestAnimationFrame(tick);
    });
    rendered+=shot.outLen;
-   video.pause();clipAudioSource.disconnect();activeClipAudioSource=null;video.removeAttribute('src');video.load();
+   video.pause();video.removeAttribute('src');video.load();
   }
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
   await stopped;
