@@ -39,7 +39,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <option value="auto">Auto story mood</option><option value="father-son">Father & son bond</option><option value="love">Love</option><option value="couple">Husband & wife love</option><option value="mother-son">Mother & son love</option><option value="birthday">Birthday occasion</option><option value="peace">Peace</option><option value="life">Life journey</option><option value="friendship">Friendship</option><option value="family">Family</option><option value="emotional">Emotional</option><option value="happy">Happy moments</option><option value="brother">Brother bond</option>
 </select></div><div><label class="small" for="effectMode">Effect control</label><select id="effectMode"><option value="auto">Auto effects</option><option value="manual">Manual effects</option></select></div></div>
 <div class="row" style="margin-top:10px"><div><label class="small" for="motionEffect">Motion effect</label><select id="motionEffect"><option value="auto">Auto mix</option><option value="slow">Slow motion</option><option value="fast">Fast motion</option><option value="slow-fast">Slow → fast</option><option value="fast-slow">Fast → slow</option><option value="zoom-in">Zoom in</option><option value="zoom-out">Zoom out</option><option value="pan">Smooth pan</option><option value="shake">Dynamic camera</option><option value="none">No motion effect</option><option value="reverse" disabled>Reverse motion · coming soon</option></select></div><div><label class="small" for="visualEffect">Visual look</label><select id="visualEffect"><option value="auto">Auto visual look</option><option value="bright">Bright & clear</option><option value="portrait">Portrait focus</option><option value="bw-portrait">Black & white portrait</option><option value="cinematic">Cinematic</option><option value="warm">Warm emotional</option><option value="vivid">Vivid colours</option><option value="none">Original</option></select></div></div>
-<div class="row" style="margin-top:10px"><div><label class="small" for="syncMode">Reel timing</label><select id="syncMode"><option value="video">Video-based · play selected music once</option><option value="audio" selected>Audio-based · music loops to full reel length</option><option value="beat">Music beat feel · visual pulse (music loops)</option></select></div><div><label class="small" for="effectStrength">Effect strength</label><select id="effectStrength"><option value="soft">Soft</option><option value="medium" selected>Medium</option><option value="strong">Strong</option></select></div></div>
+<div class="row" style="margin-top:10px"><div><label class="small" for="syncMode">Reel timing</label><select id="syncMode"><option value="video">Video-based · repeat selected music to full reel</option><option value="audio" selected>Audio-based · music loops to full reel length</option><option value="beat">Music beat feel · visual pulse (music loops)</option></select></div><div><label class="small" for="effectStrength">Effect strength</label><select id="effectStrength"><option value="soft">Soft</option><option value="medium" selected>Medium</option><option value="strong">Strong</option></select></div></div>
 <p class="small" id="effectDescription" style="margin-top:10px">Auto mode applies a mix of motion and colour treatments. Story themes guide the mood; they do not yet identify people or understand scene meaning.</p>
 </section>
 <section class="card wide"><h2>04 · Add music & create video</h2><p>Create 15-second to 2-minute reels. Keep each scene short (up to 20 seconds); set its exact source range and output length in Manual mode. Music loops until the reel ends.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls preload="metadata" style="display:none;width:100%;margin-top:10px"></audio>
@@ -533,7 +533,7 @@ async function renderWebM(){
    if(!decodedMusic||!decodedMusic.length)throw new Error('Selected music could not be decoded.');
    musicSource=audioContext.createBufferSource();
    musicSource.buffer=decodedMusic;
-   musicSource.loop=syncMode.value!=='video';
+   musicSource.loop=true;
    musicSource.loopStart=Math.max(0,Math.min(decodedMusic.duration-0.05,bounds.start));
    musicSource.loopEnd=Math.max(musicSource.loopStart+0.05,Math.min(decodedMusic.duration,bounds.end));
    musicSource.connect(audioAnalyser);
@@ -680,8 +680,7 @@ async function renderWebM(){
   if(musicUrl){
    try{
     const bounds=musicBounds();
-    if(syncMode.value==='video')musicSource.start(0,bounds.start,Math.max(0.05,bounds.end-bounds.start));
-    else musicSource.start(0,bounds.start);
+    musicSource.start(0,bounds.start);
    }catch(_){throw new Error('Background music could not start in the export. Please reselect the music file and try again.');}
   }
   stopped=new Promise((resolve,reject)=>{
