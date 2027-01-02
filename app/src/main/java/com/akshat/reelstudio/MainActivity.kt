@@ -1,6 +1,16 @@
 package com.akshat.reelstudio
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.app.DownloadManager
+import android.provider.Settings
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -28,6 +38,14 @@ class MainActivity : Activity() {
     private val audioPickerRequest = 4103
     private val videoPickerRequest = 4104
     private var pendingVideoCallback: ValueCallback<Array<Uri>>? = null
+    private val updatePrefs by lazy { getSharedPreferences("app_update", MODE_PRIVATE) }
+    private var updateReceiverRegistered = false
+    private val updateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: -1L
+            if (id == updatePrefs.getLong("download_id", -2L)) installDownloadedUpdate()
+        }
+    }
     private fun audioPermission(): String = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     private fun hasAudioPermission() = ContextCompat.checkSelfPermission(this, audioPermission()) == PackageManager.PERMISSION_GRANTED
 
@@ -42,11 +60,19 @@ class MainActivity : Activity() {
                 pendingVideoCallback?.onReceiveValue(null)
                 pendingVideoCallback = filePathCallback
                 return try {
-                    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "video/*"
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val intent = if (Build.VERSION.SDK_INT >= 33) {
+                        Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                            type = "video/*"
+                            putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 20)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                    } else {
+                        Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "video/*"
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
                     }
                     startActivityForResult(intent, videoPickerRequest)
                     true
@@ -66,6 +92,85 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(VideoExportBridge(), "AndroidExport")
         setContentView(web)
         web.loadUrl("https://ai-reel-studio-by-akshat.onrender.com")
+        val updateFilter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(updateReceiver, updateFilter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(updateReceiver, updateFilter)
+        updateReceiverRegistered = true
+        checkForAppUpdate()
+    }
+
+    private fun checkForAppUpdate() {
+        Thread {
+            try {
+                val connection = (URL("https://api.github.com/repos/amit02thakur02/AI-reel-studio/releases/latest").openConnection() as HttpURLConnection)
+                connection.connectTimeout = 8000
+                connection.readTimeout = 8000
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "AI-Reel-Studio-Android")
+                val json = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val release = JSONObject(json)
+                val tag = release.optString("tag_name").removePrefix("v")
+                val latestCode = tag.toLongOrNull() ?: return@Thread
+                val currentCode = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                if (latestCode <= currentCode) return@Thread
+                val assets = release.optJSONArray("assets") ?: return@Thread
+                var apkUrl: String? = null
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    if (asset.optString("name").endsWith(".apk", true)) { apkUrl = asset.optString("browser_download_url"); break }
+                }
+                if (apkUrl.isNullOrBlank()) return@Thread
+                runOnUiThread {
+                    try {
+                        val request = DownloadManager.Request(Uri.parse(apkUrl))
+                            .setTitle("AI Reel Studio update")
+                            .setDescription("Downloading version $tag")
+                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "ai-reel-studio-update.apk")
+                        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                        val id = manager.enqueue(request)
+                        updatePrefs.edit().putLong("download_id", id).putString("version", tag).apply()
+                        Toast.makeText(this, "AI Reel Studio update downloading…", Toast.LENGTH_LONG).show()
+                    } catch (_: Exception) { }
+                }
+            } catch (_: Exception) { }
+        }.start()
+    }
+
+    private fun installDownloadedUpdate() {
+        val id = updatePrefs.getLong("download_id", -1L)
+        if (id < 0) return
+        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        val query = DownloadManager.Query().setFilterById(id)
+        manager.query(query)?.use { cursor ->
+            if (!cursor.moveToFirst()) return
+            val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            if (status != DownloadManager.STATUS_SUCCESSFUL) return
+        }
+        val apk = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "ai-reel-studio-update.apk")
+        if (!apk.exists() || apk.length() < 100000) return
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow app installs for AI Reel Studio to finish the update.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+            val install = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(install)
+            updatePrefs.edit().remove("download_id").apply()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not open the update installer.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) installDownloadedUpdate()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -229,6 +334,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         pendingVideoCallback?.onReceiveValue(null)
         pendingVideoCallback = null
+        if (updateReceiverRegistered) { try { unregisterReceiver(updateReceiver) } catch (_: Exception) { } }
         super.onDestroy()
     }
 
