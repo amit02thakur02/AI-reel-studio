@@ -474,7 +474,7 @@ async function renderWebM(){
   renderStatus.textContent='This browser cannot export a supported MP4/WebM format. Update Chrome and retry.';
   renderButton.disabled=false;return;
  }
- let recorder=null,stopped=null,rendered=0,recordingStartedAt=0,exportUrls=[],activeClipAudioSource=null,renderSlots=[],currentStage='starting export';
+ let recorder=null,stopped=null,rendered=0,exportUrls=[],activeClipAudioSource=null,renderSlots=[],currentStage='starting export';
  const chunks=[];
  let activeClipName='selected video';
  const decodeError=()=>{
@@ -801,13 +801,12 @@ async function renderWebM(){
    video.pause();
    // Pause the recorder between scenes so a slow seek/preload cannot become
    // a frozen frame or an unintended gap in the saved reel.
-   if(recorder.state==='recording')recorder.pause();
+   if(shotIndex+1<shotPlan.length&&recorder.state==='recording')recorder.pause();
    // Reuse the finished slot for scene i+3 while the next two scenes play.
    if(shotIndex+3<shotPlan.length)preparations[shotIndex+3]=prepareMontageShot(renderSlots[slotIndex],shotPlan[shotIndex+3]);
   }
   renderSlots.forEach(cached=>{cached.pause();cached.removeAttribute('src');cached.load();});
   if(Math.abs(rendered-target)>0.75)throw new Error('The rendered scenes total '+rendered.toFixed(1)+' seconds instead of '+target+' seconds. The export was stopped rather than saving a reel with the wrong length.');
-  if(recorder.state==='paused')recorder.resume();
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
   await stopped;
   if(!chunks.length)throw new Error('The browser returned an empty video. Try fewer or shorter clips.');
