@@ -434,22 +434,23 @@ async function renderWebM(){
    renderStatus.textContent='Checking clip '+(i+1)+' of '+selectedFiles.length+'…';
    compatible.push(await canBrowserDecode(selectedFiles[i]));
   }
-  // Prefer normalized H.264/AAC when FFmpeg is available. If the FFmpeg
-  // worker/core cannot start, do not block clips that the phone can already
-  // decode natively: render those originals and let the normal decoder checks
-  // report any mid-stream codec problem with the affected filename.
-  currentStage='converting clips to compatible MP4 (H.264/AAC)';
-  renderStatus.textContent='Preparing clips for reliable export…';
-  try{
-   const converted=await convertClipsForBrowser();
-   if(converted.length!==selectedFiles.length)throw new Error('Not all clips could be converted.');
-   exportUrls=converted;
-  }catch(conversionError){
-   if(!compatible.every(Boolean)){
+  // Avoid the heavy FFmpeg/WASM conversion when this phone can already decode
+  // every selected clip. This prevents exports from hanging during the 31 MB
+  // converter startup/transcode stage on Android. Only transcode when a clip
+  // is not natively decodable.
+  if(compatible.every(Boolean)){
+   exportUrls=selectedFiles.map(file=>URL.createObjectURL(file));
+   renderStatus.textContent='Videos are compatible. Starting reel export…';
+  }else{
+   currentStage='converting unsupported clips to compatible MP4 (H.264/AAC)';
+   renderStatus.textContent='Preparing unsupported clips for reliable export…';
+   try{
+    const converted=await convertClipsForBrowser();
+    if(converted.length!==selectedFiles.length)throw new Error('Not all clips could be converted.');
+    exportUrls=converted;
+   }catch(conversionError){
     throw new Error('Video conversion failed and at least one selected clip is not supported by this phone. '+(conversionError&&conversionError.message?conversionError.message:String(conversionError)));
    }
-   exportUrls=selectedFiles.map(file=>URL.createObjectURL(file));
-   renderStatus.textContent='FFmpeg is unavailable; using the phone’s native decoder for compatible clips…';
   }
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)throw new Error('Audio mixing is not supported in this browser. Please use the latest Chrome.');
