@@ -10,7 +10,7 @@ header{padding:24px 18px 18px;max-width:1000px;margin:auto} .brand{font-size:12p
 main{max-width:1000px;margin:auto;padding:0 16px 40px;display:grid;gap:16px}.card{background:linear-gradient(145deg,#1b1d2c,#151725);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 14px 40px #0003}.card h2{font-size:17px;margin:0 0 12px}.upload{display:block;border:1.5px dashed #65568c;border-radius:16px;padding:24px 14px;text-align:center;background:#211d32;cursor:pointer}.upload strong{display:block;font-size:16px;margin:6px}.upload input{display:none}.small{font-size:12px;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#202233;border:1px solid var(--line);padding:12px;border-radius:13px;min-height:58px}.toggle span{font-size:13px;font-weight:650}.toggle input{width:19px;height:19px;accent-color:var(--accent)}
 select,button{font:inherit;border-radius:12px;border:1px solid var(--line);padding:12px;background:#222438;color:white;width:100%}button{border:0;background:linear-gradient(100deg,#8b5cf6,#db6ab2);font-weight:800;cursor:pointer;margin-top:12px;padding:14px}button:disabled{opacity:.45;cursor:not-allowed}.download-button{border-radius:12px;padding:15px;background:linear-gradient(100deg,#16a34a,#0d9488);font-weight:850;box-shadow:0 8px 22px #0004}.download-button[hidden]{display:none!important}
-.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.preview{background:#080910;border-radius:16px;min-height:280px;display:grid;place-items:center;overflow:hidden}.preview video{max-height:520px;max-width:100%;object-fit:contain}.empty{text-align:center;color:var(--muted);padding:35px}.clips{display:grid;gap:8px;margin-top:12px}.clip{display:grid;grid-template-columns:54px minmax(0,1fr) 76px;align-items:center;gap:10px;background:#202233;border-radius:10px;padding:8px;font-size:13px}.clip video{width:54px;height:62px;object-fit:cover;border-radius:7px}.clip-main{min-width:0;display:grid;gap:6px}.clip-name{overflow-wrap:anywhere}.clip-scenes{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px}.clip-scenes select{padding:6px 8px;font-size:12px;min-width:58px;width:auto}.clip button{width:auto;min-width:64px;margin:0;padding:8px 10px;background:#492a39;border:1px solid #8c4b65;font-size:12px}.status{font-size:12px;color:#c4b5fd;margin-top:10px;min-height:18px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.preview{background:#080910;border-radius:16px;min-height:280px;display:grid;place-items:center;overflow:hidden}.preview video{max-height:520px;max-width:100%;object-fit:contain}.empty{text-align:center;color:var(--muted);padding:35px}.clips{display:grid;gap:8px;margin-top:12px}.clip{display:grid;grid-template-columns:54px minmax(0,1fr) 76px;align-items:center;gap:10px;background:#202233;border-radius:10px;padding:8px;font-size:13px}.clip video{width:54px;height:62px;object-fit:cover;border-radius:7px}.clip-main{min-width:0;display:grid;gap:6px}.clip-name{overflow-wrap:anywhere}.clip-scenes{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px}.clip-scenes select{padding:6px 8px;font-size:12px;min-width:58px;width:auto}.scene-manual{grid-column:1/-1;display:grid;gap:8px;padding:10px;background:#171927;border:1px solid var(--line);border-radius:10px}.scene-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:6px;align-items:end}.scene-range label{font-size:10px;color:var(--muted)}.scene-range input{width:100%;min-width:0;padding:7px;background:#222438;color:white;border:1px solid var(--line);border-radius:8px}.scene-range button{font-size:11px;padding:7px;min-width:55px}.clip button{width:auto;min-width:64px;margin:0;padding:8px 10px;background:#492a39;border:1px solid #8c4b65;font-size:12px}.status{font-size:12px;color:#c4b5fd;margin-top:10px;min-height:18px}
 @media(min-width:760px){main{grid-template-columns:1.05fr .95fr}.wide{grid-column:1/-1}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body>
@@ -127,7 +127,7 @@ function updateCreationStage(message){
  stageTitle.textContent=title;stageDetail.textContent=detail;stagePercent.textContent=Math.round(pct)+'%';stageBar.style.width=pct+'%';
 }
 new MutationObserver(()=>updateCreationStage(renderStatus.textContent)).observe(renderStatus,{childList:true,characterData:true,subtree:true});
-const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),clearClips=document.getElementById('clearClips');let urls=[],selectedFiles=[],sceneCounts=[];let ffmpegInstance=null,ffmpegLoadPromise=null,ffmpegWorkerBlobUrl=null,ffmpegAssetBlobUrls=[];
+const input=document.getElementById('files'),addMore=document.getElementById('addMore'),clips=document.getElementById('clips'),preview=document.getElementById('preview'),status=document.getElementById('uploadStatus'),clearClips=document.getElementById('clearClips');let urls=[],selectedFiles=[],sceneCounts=[],sceneModes=[],sceneDurations=[],manualSceneRanges=[];let ffmpegInstance=null,ffmpegLoadPromise=null,ffmpegWorkerBlobUrl=null,ffmpegAssetBlobUrls=[];
 function refreshClipUI(){
  clips.replaceChildren();
  selectedFiles.forEach((file,index)=>{
@@ -138,9 +138,26 @@ function refreshClipUI(){
   const sceneRow=document.createElement('label');sceneRow.className='clip-scenes';sceneRow.textContent='Scenes from this video';
   const sceneSelect=document.createElement('select');sceneSelect.setAttribute('aria-label','Number of scenes from '+file.name);
   [1,2,3,4,5].forEach(count=>{const option=document.createElement('option');option.value=String(count);option.textContent=String(count);option.selected=(sceneCounts[index]||1)===count;sceneSelect.append(option);});
-  sceneSelect.addEventListener('change',()=>{sceneCounts[index]=Number(sceneSelect.value);});sceneRow.append(sceneSelect);main.append(name,sceneRow);
+  sceneSelect.addEventListener('change',()=>{sceneCounts[index]=Number(sceneSelect.value);ensureManualRanges(index);refreshClipUI();});sceneRow.append(sceneSelect);
+  const modeRow=document.createElement('label');modeRow.className='clip-scenes';modeRow.textContent='Selection mode';
+  const modeSelect=document.createElement('select');modeSelect.setAttribute('aria-label','Scene selection mode for '+file.name);
+  [['auto','Auto'],['manual','Manual']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;option.selected=(sceneModes[index]||'auto')===value;modeSelect.append(option);});
+  modeSelect.addEventListener('change',()=>{sceneModes[index]=modeSelect.value;ensureManualRanges(index);refreshClipUI();});modeRow.append(modeSelect);main.append(name,sceneRow,modeRow);
+  let manualPanel=null;
+  if(sceneModes[index]==='manual'){
+   manualPanel=document.createElement('div');manualPanel.className='scene-manual';
+   const duration=sceneDurations[index]||0;
+   const hint=document.createElement('div');hint.className='small';hint.textContent=duration?'Set start and end time in seconds for each scene. Video length: '+duration.toFixed(1)+' sec.':'Reading video duration…';manualPanel.append(hint);
+   (manualSceneRanges[index]||[]).forEach((range,sceneIndex)=>{
+    const row=document.createElement('div');row.className='scene-range';
+    const makeField=(label,value,field)=>{const wrap=document.createElement('label');wrap.textContent=label;const inputTime=document.createElement('input');inputTime.type='number';inputTime.min='0';inputTime.max=String(duration||3600);inputTime.step='0.1';inputTime.value=String(value);inputTime.addEventListener('change',()=>{manualSceneRanges[index][sceneIndex][field]=Math.max(0,Math.min(duration||3600,Number(inputTime.value)||0));if(field==='end'&&manualSceneRanges[index][sceneIndex].end<=manualSceneRanges[index][sceneIndex].start)manualSceneRanges[index][sceneIndex].end=Math.min(duration||3600,manualSceneRanges[index][sceneIndex].start+0.5);});wrap.append(inputTime);return wrap;};
+    row.append(makeField('Scene '+(sceneIndex+1)+' · Start (sec)',range.start,'start'),makeField('End (sec)',range.end,'end'));
+    const play=document.createElement('button');play.type='button';play.textContent='Preview';play.addEventListener('click',()=>{const pv=preview.querySelector('video');if(pv){pv.pause();pv.src=urls[index];pv.load();const seek=()=>{pv.currentTime=range.start;pv.play().catch(()=>{});pv.removeEventListener('loadedmetadata',seek);};if(pv.readyState>=1)seek();else pv.addEventListener('loadedmetadata',seek,{once:true});}});row.append(play);manualPanel.append(row);
+   });
+   const note=document.createElement('div');note.className='small';note.textContent='Manual mode uses only these exact time ranges.';manualPanel.append(note);
+  }
   const remove=document.createElement('button');remove.type='button';remove.textContent='Delete';remove.setAttribute('aria-label','Delete '+file.name);remove.addEventListener('click',()=>removeClip(index));
-  item.append(thumb,main,remove);clips.append(item);
+  item.append(thumb,main);if(manualPanel)item.append(manualPanel);item.append(remove);clips.append(item);
  });
  if(selectedFiles.length){
   const pv=document.createElement('video');pv.src=urls[0];pv.controls=true;pv.playsInline=true;pv.setAttribute('playsinline','');pv.preload='metadata';pv.style.width='100%';pv.style.maxHeight='520px';preview.replaceChildren(pv);
@@ -161,11 +178,18 @@ function refreshClipUI(){
  }
  renderButton.disabled=selectedFiles.length===0;
 }
+function ensureManualRanges(index){
+ const duration=sceneDurations[index]||0,count=Math.max(1,Math.min(5,Number(sceneCounts[index])||1));
+ const old=manualSceneRanges[index]||[];const ranges=[];
+ for(let i=0;i<count;i++){const startDefault=duration?(duration/count)*i:0,endDefault=duration?(duration/count)*(i+1):0;const prior=old[i];ranges.push(prior?{start:Math.max(0,Number(prior.start)||0),end:Math.max((Number(prior.start)||0)+0.5,Number(prior.end)||endDefault)}:{start:startDefault,end:endDefault});}
+ manualSceneRanges[index]=ranges;
+}
+function loadSceneDuration(index,url){const probe=document.createElement('video');probe.preload='metadata';probe.src=url;probe.onloadedmetadata=()=>{sceneDurations[index]=probe.duration;ensureManualRanges(index);probe.removeAttribute('src');probe.load();refreshClipUI();};probe.onerror=()=>{probe.removeAttribute('src');probe.load();};}
 function removeClip(index){
  if(index<0||index>=selectedFiles.length)return;
- URL.revokeObjectURL(urls[index]);selectedFiles.splice(index,1);urls.splice(index,1);sceneCounts.splice(index,1);refreshClipUI();
+ URL.revokeObjectURL(urls[index]);selectedFiles.splice(index,1);urls.splice(index,1);sceneCounts.splice(index,1);sceneModes.splice(index,1);sceneDurations.splice(index,1);manualSceneRanges.splice(index,1);refreshClipUI();
 }
-function clearAllClips(){urls.forEach(url=>URL.revokeObjectURL(url));urls=[];selectedFiles=[];sceneCounts=[];input.value='';refreshClipUI();}
+function clearAllClips(){urls.forEach(url=>URL.revokeObjectURL(url));urls=[];selectedFiles=[];sceneCounts=[];sceneModes=[];sceneDurations=[];manualSceneRanges=[];input.value='';refreshClipUI();}
 clearClips.addEventListener('click',clearAllClips);
 addMore.addEventListener('click',()=>input.click());
 input.addEventListener('change',async()=>{
@@ -201,8 +225,8 @@ input.addEventListener('change',async()=>{
     throw new Error('Android could not read "'+source.name+'" when it was selected. Please choose the video again from Gallery.');
    }
    selectedFiles.push(stableCopy);
-   sceneCounts.push(1);
-   urls.push(URL.createObjectURL(stableCopy));
+   sceneCounts.push(1);sceneModes.push('auto');sceneDurations.push(0);manualSceneRanges.push([]);
+   const clipUrl=URL.createObjectURL(stableCopy);urls.push(clipUrl);loadSceneDuration(selectedFiles.length-1,clipUrl);
   }
   refreshClipUI();
  }catch(error){
@@ -504,6 +528,13 @@ async function renderWebM(){
    // windows. Motion + visual detail are used as a lightweight proxy, not AI semantics.
    const shotsPerSource=Math.max(1,Math.min(5,Number(sceneCounts[sourceIndex])||1));
    const outLen=target/Math.max(1,totalScenes);const sourceLen=Math.min(duration,outLen*1.16),usable=Math.max(0,duration-sourceLen);
+   if(sceneModes[sourceIndex]==='manual'){
+    ensureManualRanges(sourceIndex);
+    const ranges=manualSceneRanges[sourceIndex]||[];
+    if(ranges.length!==shotsPerSource)throw new Error('Please set the manual scene count for '+selectedFiles[sourceIndex].name+'.');
+    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen,highlightScore:0});});
+    meta.removeAttribute('src');meta.load();continue;
+   }
    const candidateCount=Math.min(10,Math.max(shotsPerSource*3,3));
    const probeCanvas=document.createElement('canvas');probeCanvas.width=72;probeCanvas.height=72;
    const probeCtx=probeCanvas.getContext('2d',{willReadFrequently:true});
