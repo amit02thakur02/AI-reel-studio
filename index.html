@@ -547,7 +547,7 @@ async function renderWebM(){
    // Local highlight scoring: compare low-resolution frames inside candidate
    // windows. Motion + visual detail are used as a lightweight proxy, not AI semantics.
    const shotsPerSource=Math.max(1,Math.min(10,Number(sceneCounts[sourceIndex])||1));
-   const outLen=sceneModes[sourceIndex]==='manual'?0:(autoSceneCount?Math.min(20,autoTimeBudget/autoSceneCount):0);const sourceLen=Math.min(duration,Math.max(0.5,outLen*1.16)),usable=Math.max(0,duration-sourceLen);
+   const outLen=sceneModes[sourceIndex]==='manual'?0:(autoSceneCount?Math.min(20,autoTimeBudget/autoSceneCount):0);const sourceLen=Math.min(duration,Math.max(0.5,outLen*1.8)),usable=Math.max(0,duration-sourceLen);
    if(sceneModes[sourceIndex]==='manual'){
     ensureManualRanges(sourceIndex);
     const ranges=manualSceneRanges[sourceIndex]||[];
