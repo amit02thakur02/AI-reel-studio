@@ -26,7 +26,7 @@ class EditorParser(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag.lower() == "script" and self.in_script:
-            self.scripts.append("\\n".join(self.script_parts))
+            self.scripts.append("\n".join(self.script_parts))
             self.in_script = False
 
     def handle_data(self, data):
@@ -40,8 +40,8 @@ duplicates = sorted({item for item in parser.ids if parser.ids.count(item) > 1})
 if duplicates:
     raise SystemExit("Duplicate HTML ids: " + ", ".join(duplicates))
 
-script = "\\n".join(parser.scripts)
-refs = set(re.findall(r"getElementById\\(['\\\"]([^'\\\"]+)", script))
+script = "\n".join(parser.scripts)
+refs = set(part.split("')", 1)[0] for part in script.split("getElementById('")[1:])
 missing = sorted(refs - set(parser.ids))
 if missing:
     raise SystemExit("JavaScript references missing HTML ids: " + ", ".join(missing))
