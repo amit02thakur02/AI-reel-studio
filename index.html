@@ -653,8 +653,12 @@ async function renderWebM(){
    video=sourceVideoCache[sourceIndex];
    // Source-video audio is excluded; only selected background music is mixed.
    await waitForReadyState(2,'loadeddata');
+   // If a short source cannot supply enough frames at the chosen fast rate,
+   // reduce that shot's rate rather than ending it early and shortening the reel.
+   const availableSourceSeconds=Math.max(0,video.duration-shot.start);
+   if(!shot.manual&&shot.outLen>0&&availableSourceSeconds/shot.outLen<playbackSpeed){playbackSpeed=Math.max(0.1,availableSourceSeconds/shot.outLen);}
    // Match source playback time to the intended output duration at this shot's speed.
-   shot.sourceLen=shot.manual?Math.max(0.05,Math.min(shot.sourceLen,video.duration-shot.start)):Math.min(Math.max(0.05,video.duration-shot.start),shot.outLen*playbackSpeed);
+   shot.sourceLen=shot.manual?Math.max(0.05,Math.min(shot.sourceLen,availableSourceSeconds)):Math.min(Math.max(0.05,availableSourceSeconds),shot.outLen*playbackSpeed);
    await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>{cleanup();reject(new Error('Could not seek to a montage section in "'+activeClipName+'".'));},15000);
     const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',ready);video.removeEventListener('error',fail);};
