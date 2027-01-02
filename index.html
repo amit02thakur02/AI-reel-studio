@@ -678,10 +678,11 @@ async function renderWebM(){
   if(preparations[2])await preparations[2];
   // Start/loop music only after the first two shots are ready.
   if(musicUrl){
-   const bounds=musicBounds();
+   try{
+    const bounds=musicBounds();
     if(syncMode.value==='video')musicSource.start(0,bounds.start,Math.max(0.05,bounds.end-bounds.start));
     else musicSource.start(0,bounds.start);
-   catch(_){throw new Error('Background music could not start in the export. Please reselect the music file and try again.');}
+   }catch(_){throw new Error('Background music could not start in the export. Please reselect the music file and try again.');}
   }
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
