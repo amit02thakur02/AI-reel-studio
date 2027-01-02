@@ -93,7 +93,7 @@ class MainActivity : Activity() {
         fun saveVideoBase64(encoded: String, mimeType: String, requestedName: String): String {
             return try {
                 if (encoded.isBlank()) throw IllegalArgumentException("The exported video is empty.")
-                val safeName = requestedName.substringAfterLast('/').substringAfterLast('\\\\')
+                val safeName = requestedName.substringAfterLast('/').substringAfterLast('\\')
                     .replace(Regex("[^A-Za-z0-9._-]"), "_")
                     .ifBlank { "akshat-reel.webm" }
                 val mime = if (mimeType.startsWith("video/")) mimeType else "video/webm"
