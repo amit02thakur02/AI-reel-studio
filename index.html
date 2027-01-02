@@ -474,7 +474,7 @@ async function renderWebM(){
   renderStatus.textContent='This browser cannot export a supported MP4/WebM format. Update Chrome and retry.';
   renderButton.disabled=false;return;
  }
- let recorder=null,stopped=null,rendered=0,exportUrls=[],activeClipAudioSource=null,renderSlots=[],currentStage='starting export';
+ let recorder=null,stopped=null,rendered=0,recordingStartedAt=0,exportUrls=[],activeClipAudioSource=null,renderSlots=[],currentStage='starting export';
  const chunks=[];
  let activeClipName='selected video';
  const decodeError=()=>{
@@ -728,7 +728,7 @@ async function renderWebM(){
     ctx.restore();
    };
    drawFrame();
-   if(shotIndex===0)recorder.start(1000);
+   if(shotIndex===0){recorder.start(1000);recordingStartedAt=performance.now();}
    let activeRenderSeconds=0;
    let lastVideoTime=video.currentTime;
    let lastTickAt=performance.now();
@@ -775,6 +775,9 @@ async function renderWebM(){
    if(shotIndex+2<shotPlan.length)preparations[shotIndex+2]=prepareMontageShot(renderSlots[slotIndex],shotPlan[shotIndex+2]);
   }
   renderSlots.forEach(cached=>{cached.pause();cached.removeAttribute('src');cached.load();});
+  const actualRecordedSeconds=recordingStartedAt?(performance.now()-recordingStartedAt)/1000:0;
+  if(Math.abs(actualRecordedSeconds-target)>1.25)throw new Error('The phone recorder captured '+actualRecordedSeconds.toFixed(1)+' seconds instead of '+target+' seconds. The export was stopped rather than saving a reel with the wrong length.');
+  rendered=actualRecordedSeconds;
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
   await stopped;
   if(!chunks.length)throw new Error('The browser returned an empty video. Try fewer or shorter clips.');
