@@ -622,6 +622,21 @@ async function renderWebM(){
    musicPreview.onended=()=>{musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});};
    try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}
   }
+  // Pre-decode each selected source once before recording. Reusing these elements
+  // avoids repeated network/decode startup gaps between montage scenes.
+  const sourceVideoCache=[];
+  for(let i=0;i<selectedFiles.length;i++){
+   activeClipName=selectedFiles[i].name;
+   const cached=document.createElement('video');cached.muted=true;cached.defaultMuted=true;cached.playsInline=true;cached.setAttribute('playsinline','');cached.preload='auto';cached.src=exportUrls[i];cached.load();
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{cleanup();reject(new Error('Preloading video timed out for "'+activeClipName+'".'));},30000);
+    const cleanup=()=>{clearTimeout(timer);cached.removeEventListener('loadeddata',ready);cached.removeEventListener('error',fail);};
+    const ready=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(new Error('Could not preload "'+activeClipName+'". Use MP4 (H.264/AAC).'));};
+    cached.addEventListener('loadeddata',ready,{once:true});cached.addEventListener('error',fail,{once:true});
+    if(cached.readyState>=2)ready();
+   });
+   sourceVideoCache[i]=cached;
+  }
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
@@ -635,10 +650,9 @@ async function renderWebM(){
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
-   video=document.createElement('video');video.muted=true;video.defaultMuted=true;video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
+   video=sourceVideoCache[sourceIndex];
    // Source-video audio is excluded; only selected background music is mixed.
-   video.src=exportUrls[sourceIndex];video.load();
-   await waitForReadyState(1,'loadedmetadata');
+   await waitForReadyState(2,'loadeddata');
    // Match source playback time to the intended output duration at this shot's speed.
    shot.sourceLen=shot.manual?Math.max(0.05,Math.min(shot.sourceLen,video.duration-shot.start)):Math.min(Math.max(0.05,video.duration-shot.start),shot.outLen*playbackSpeed);
    await new Promise((resolve,reject)=>{
@@ -732,8 +746,9 @@ async function renderWebM(){
     frameId=requestAnimationFrame(tick);
    });
    rendered+=activeRenderSeconds;
-   video.pause();video.removeAttribute('src');video.load();
+   video.pause();
   }
+  sourceVideoCache.forEach(cached=>{cached.pause();cached.removeAttribute('src');cached.load();});
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
   await stopped;
   if(!chunks.length)throw new Error('The browser returned an empty video. Try fewer or shorter clips.');
