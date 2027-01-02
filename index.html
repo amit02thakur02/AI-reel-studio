@@ -615,13 +615,6 @@ async function renderWebM(){
   target=audioTarget;
   let remainingOutput=target;
   for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
-  // Start/loop music at the actual montage start, not during slow clip analysis.
-  if(musicUrl){const bounds=musicBounds();
-   musicPreview.pause();musicPreview.loop=false;musicPreview.currentTime=bounds.start;
-   musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.12){musicPreview.pause();musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});}};
-   musicPreview.onended=()=>{musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});};
-   try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}
-  }
   // Pre-decode each selected source once before recording. Reusing these elements
   // avoids repeated network/decode startup gaps between montage scenes.
   const sourceVideoCache=[];
@@ -636,6 +629,13 @@ async function renderWebM(){
     if(cached.readyState>=2)ready();
    });
    sourceVideoCache[i]=cached;
+  }
+  // Start/loop music at the actual montage start, not during slow clip analysis.
+  if(musicUrl){const bounds=musicBounds();
+   musicPreview.pause();musicPreview.loop=false;musicPreview.currentTime=bounds.start;
+   musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.12){musicPreview.pause();musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});}};
+   musicPreview.onended=()=>{musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});};
+   try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}
   }
   stopped=new Promise((resolve,reject)=>{
    recorder.addEventListener('stop',resolve,{once:true});
