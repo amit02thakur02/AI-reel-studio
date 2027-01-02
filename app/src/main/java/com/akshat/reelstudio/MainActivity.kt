@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         web.loadUrl("https://ai-reel-studio-by-akshat.onrender.com")
         val updateFilter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(updateReceiver, updateFilter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(updateReceiver, updateFilter)
+        else registerReceiver(updateReceiver, updateFilter)
         updateReceiverRegistered = true
         checkForAppUpdate()
     }
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
                 val release = JSONObject(json)
                 val tag = release.optString("tag_name").removePrefix("v")
                 val latestCode = tag.toLongOrNull() ?: return@Thread
-                val currentCode = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                val currentCode = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode else packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
                 if (latestCode <= currentCode) return@Thread
                 val assets = release.optJSONArray("assets") ?: return@Thread
                 var apkUrl: String? = null
