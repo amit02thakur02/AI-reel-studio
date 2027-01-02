@@ -39,7 +39,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <option value="auto">Auto story mood</option><option value="father-son">Father & son bond</option><option value="love">Love</option><option value="couple">Husband & wife love</option><option value="mother-son">Mother & son love</option><option value="birthday">Birthday occasion</option><option value="peace">Peace</option><option value="life">Life journey</option><option value="friendship">Friendship</option><option value="family">Family</option><option value="emotional">Emotional</option><option value="happy">Happy moments</option><option value="brother">Brother bond</option>
 </select></div><div><label class="small" for="effectMode">Effect control</label><select id="effectMode"><option value="auto">Auto effects</option><option value="manual">Manual effects</option></select></div></div>
 <div class="row" style="margin-top:10px"><div><label class="small" for="motionEffect">Motion effect</label><select id="motionEffect"><option value="auto">Auto mix</option><option value="slow">Slow motion</option><option value="fast">Fast motion</option><option value="slow-fast">Slow → fast</option><option value="fast-slow">Fast → slow</option><option value="zoom-in">Zoom in</option><option value="zoom-out">Zoom out</option><option value="pan">Smooth pan</option><option value="shake">Dynamic camera</option><option value="none">No motion effect</option><option value="reverse" disabled>Reverse motion · coming soon</option></select></div><div><label class="small" for="visualEffect">Visual look</label><select id="visualEffect"><option value="auto">Auto visual look</option><option value="bright">Bright & clear</option><option value="portrait">Portrait focus</option><option value="bw-portrait">Black & white portrait</option><option value="cinematic">Cinematic</option><option value="warm">Warm emotional</option><option value="vivid">Vivid colours</option><option value="none">Original</option></select></div></div>
-<div class="row" style="margin-top:10px"><div><label class="small" for="syncMode">Reel timing</label><select id="syncMode"><option value="video">Video-based · fit music to clips</option><option value="audio">Audio-based · follow selected music duration</option><option value="beat">Music beat feel · visual pulse</option></select></div><div><label class="small" for="effectStrength">Effect strength</label><select id="effectStrength"><option value="soft">Soft</option><option value="medium" selected>Medium</option><option value="strong">Strong</option></select></div></div>
+<div class="row" style="margin-top:10px"><div><label class="small" for="syncMode">Reel timing</label><select id="syncMode"><option value="video">Video-based · fit music to clips</option><option value="audio">Audio-based · music loops to full reel length</option><option value="beat">Music beat feel · visual pulse</option></select></div><div><label class="small" for="effectStrength">Effect strength</label><select id="effectStrength"><option value="soft">Soft</option><option value="medium" selected>Medium</option><option value="strong">Strong</option></select></div></div>
 <p class="small" id="effectDescription" style="margin-top:10px">Auto mode applies a mix of motion and colour treatments. Story themes guide the mood; they do not yet identify people or understand scene meaning.</p>
 </section>
 <section class="card wide"><h2>04 · Add music & create video</h2><p>Create 15-second to 2-minute reels. Keep each scene short (up to 20 seconds); set its exact source range and output length in Manual mode. Music loops until the reel ends.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls preload="metadata" style="display:none;width:100%;margin-top:10px"></audio>
@@ -516,7 +516,7 @@ async function renderWebM(){
   if(musicUrl){const bounds=musicBounds();
     // Loop the selected song section so it covers the complete reel.
     musicPreview.loop=false;
-    musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.04){musicPreview.currentTime=bounds.start;}};
+    musicPreview.ontimeupdate=()=>{if(musicPreview.currentTime>=bounds.end-0.12){musicPreview.currentTime=bounds.start;if(musicPreview.paused)musicPreview.play().catch(()=>{});}};
     musicPreview.onended=()=>{musicPreview.currentTime=bounds.start;musicPreview.play().catch(()=>{});};
     try{await musicPreview.play();}catch(_){throw new Error('Background music could not start. Please reselect the music file and try again.');}}
   stopped=new Promise((resolve,reject)=>{
@@ -525,7 +525,7 @@ async function renderWebM(){
   });
   const durationChoice=document.getElementById('duration').value;
   const baseTarget=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:durationChoice==='90 seconds'?90:durationChoice==='120 seconds'?120:60;
-  const audioTarget=syncMode.value==='audio'&&musicUrl&&Number.isFinite(musicPreview.duration)?Math.min(120,Math.max(5,musicBounds().end-musicBounds().start)):baseTarget;
+  const audioTarget=baseTarget; // The chosen reel length is authoritative in every timing mode; music loops to cover it.
   let target=audioTarget;
   // Build a punchy montage: several short excerpts from different positions in every source.
   // This is timeline sampling, not semantic AI highlight detection.
@@ -550,7 +550,7 @@ async function renderWebM(){
     ensureManualRanges(sourceIndex);
     const ranges=manualSceneRanges[sourceIndex]||[];
     if(ranges.length!==shotsPerSource)throw new Error('Please set the manual scene count for '+selectedFiles[sourceIndex].name+'.');
-    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');if(end-start>20)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' is longer than 20 seconds. Shorten its Start–End range.');const sceneOutput=Math.max(1,Math.min(20,Number(range.outputDuration)||Math.min(20,end-start)));shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen:sceneOutput,highlightScore:0,manual:true,manualRangeIndex:sceneIndex});});
+    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');if(end-start>20)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' is longer than 20 seconds. Shorten its Start–End range.');const sceneOutput=Math.max(1,Math.min(20,Number(range.outputDuration)||Math.min(20,end-start)));shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen:Math.min(sceneOutput,end-start),highlightScore:0,manual:true,manualRangeIndex:sceneIndex});});
     meta.removeAttribute('src');meta.load();continue;
    }
    const candidateCount=Math.min(10,Math.max(shotsPerSource*3,3));
@@ -597,14 +597,15 @@ async function renderWebM(){
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
   let plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
-  const manualShots=shotPlan.filter(shot=>shot.manual);
-  if(manualShots.length&&plannedDuration<audioTarget){
-   let repeatIndex=0;
-   while(plannedDuration<audioTarget&&repeatIndex<120){
-    const original=manualShots[repeatIndex%manualShots.length];
+  // If the chosen clips are shorter than the requested reel, repeat the complete montage in upload order.
+  // Never loop a single manual trim internally; finish every selected video/scene before the montage repeats.
+  if(plannedDuration<audioTarget&&shotPlan.length){
+   const originalPlan=shotPlan.slice();let repeatIndex=0;
+   while(plannedDuration<audioTarget&&repeatIndex<240){
+    const original=originalPlan[repeatIndex%originalPlan.length];
     const outLen=Math.min(original.outLen,audioTarget-plannedDuration);
-    shotPlan.push({...original,outLen,repeat:true});
-    plannedDuration+=outLen;repeatIndex++;
+    if(outLen<=0)break;
+    shotPlan.push({...original,outLen,repeat:true});plannedDuration+=outLen;repeatIndex++;
    }
   }
   target=Math.min(audioTarget,plannedDuration);
