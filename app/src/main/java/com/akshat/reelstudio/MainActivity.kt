@@ -42,10 +42,11 @@ class MainActivity : Activity() {
                 pendingVideoCallback?.onReceiveValue(null)
                 pendingVideoCallback = filePathCallback
                 return try {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "video/*"
                         putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivityForResult(intent, videoPickerRequest)
                     true
@@ -113,15 +114,18 @@ class MainActivity : Activity() {
         @JavascriptInterface fun pickAudio() {
             runOnUiThread {
                 try {
-                    val pick = Intent(Intent.ACTION_PICK).apply {
-                        setDataAndType(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, "audio/*")
+                    val pick = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "audio/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivityForResult(pick, audioPickerRequest)
                 } catch (_: Exception) {
                     try {
-                        val open = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        val open = Intent(Intent.ACTION_GET_CONTENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "audio/*"
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         startActivityForResult(open, audioPickerRequest)
                     } catch (error: Exception) {
