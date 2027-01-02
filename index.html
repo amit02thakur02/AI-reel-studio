@@ -147,7 +147,28 @@ function refreshClipUI(){
  clips.replaceChildren();
  selectedFiles.forEach((file,index)=>{
   const item=document.createElement('div');item.className='clip';
-  const thumb=document.createElement('video');thumb.src=urls[index];thumb.muted=true;thumb.playsInline=true;thumb.preload='auto';thumb.addEventListener('loadeddata',()=>{if(thumb.dataset.thumbStarted)return;thumb.dataset.thumbStarted='1';const seekTo=Math.min(0.5,Math.max(0,thumb.duration-0.1));const makeThumb=()=>{try{const shot=document.createElement('canvas');shot.width=108;shot.height=124;const ctx=shot.getContext('2d');if(!ctx)throw new Error('Canvas unavailable');ctx.drawImage(thumb,0,0,shot.width,shot.height);const image=document.createElement('img');image.alt='Thumbnail of '+file.name;image.src=shot.toDataURL('image/jpeg',0.82);item.replaceChild(image,thumb);}catch(_){thumb.style.objectFit='cover';}};if(seekTo<=0.01){makeThumb();return;}thumb.addEventListener('seeked',makeThumb,{once:true});try{thumb.currentTime=seekTo;}catch(_){makeThumb();}});thumb.addEventListener('error',()=>{thumb.dataset.thumbStarted='1';thumb.controls=false;thumb.style.background='#29243b';});
+  const thumb=document.createElement('video');thumb.src=urls[index];thumb.muted=true;thumb.playsInline=true;thumb.preload='auto';
+  let thumbDone=false;
+  const captureThumb=()=>{
+   if(thumbDone||thumb.readyState<2||!thumb.videoWidth||!thumb.videoHeight)return;
+   try{
+    const shot=document.createElement('canvas');shot.width=108;shot.height=124;
+    const ctx=shot.getContext('2d');if(!ctx)throw new Error('Canvas unavailable');
+    ctx.drawImage(thumb,0,0,shot.width,shot.height);
+    const image=document.createElement('img');image.alt='Thumbnail of '+file.name;
+    image.src=shot.toDataURL('image/jpeg',0.82);item.replaceChild(image,thumb);thumbDone=true;
+   }catch(_){thumb.style.objectFit='cover';}
+  };
+  thumb.addEventListener('loadedmetadata',()=>{
+   const seekTo=Math.min(0.5,Math.max(0,thumb.duration-0.1));
+   if(seekTo<=0.01){captureThumb();return;}
+   thumb.addEventListener('seeked',captureThumb,{once:true});
+   try{thumb.currentTime=seekTo;}catch(_){captureThumb();}
+  },{once:true});
+  thumb.addEventListener('loadeddata',()=>{if(thumb.currentTime>0.1)captureThumb();});
+  const thumbFallback=setTimeout(captureThumb,3500);
+  thumb.addEventListener('error',()=>{clearTimeout(thumbFallback);thumb.style.background='#29243b';thumb.controls=false;});
+
   const main=document.createElement('div');main.className='clip-main';
   const name=document.createElement('span');name.className='clip-name';name.textContent=(index+1)+'. '+file.name;
   const sceneRow=document.createElement('label');sceneRow.className='clip-scenes';sceneRow.textContent='Scenes from this video';
@@ -195,8 +216,8 @@ function refreshClipUI(){
 }
 function ensureManualRanges(index){
  const duration=sceneDurations[index]||0,count=Math.max(1,Math.min(10,Number(sceneCounts[index])||1));
- const old=manualSceneRanges[index]||[];const ranges=[];
- for(let i=0;i<count;i++){const startDefault=duration?(duration/count)*i:0,endDefault=duration?Math.min(duration,startDefault+20):0;const prior=old[i];const start=prior?Math.max(0,Number(prior.start)||0):startDefault;const end=prior?Math.max(start+0.5,Math.min(duration||3600,Number(prior.end)||endDefault,start+20)):endDefault;ranges.push({start,end,outputDuration:Math.max(1,Math.min(20,Number(prior&&prior.outputDuration)||20))});}
+ const old=manualSceneRanges[index]||[];const ranges=[];const segmentSpan=duration?duration/count:0;
+ for(let i=0;i<count;i++){const startDefault=duration?segmentSpan*i:0,endDefault=duration?Math.min(duration,startDefault+Math.min(20,segmentSpan)):0;const prior=old[i];const start=prior?Math.max(0,Number(prior.start)||0):startDefault;const end=prior?Math.max(start+0.5,Math.min(duration||3600,Number(prior.end)||endDefault,start+20)):endDefault;ranges.push({start,end,outputDuration:Math.max(1,Math.min(20,Number(prior&&prior.outputDuration)||Math.min(20,end-start)))});}
  manualSceneRanges[index]=ranges;
 }
 function loadSceneDuration(index,url){const probe=document.createElement('video');probe.preload='metadata';probe.src=url;probe.onloadedmetadata=()=>{if(urls[index]!==url){probe.removeAttribute('src');probe.load();return;}sceneDurations[index]=probe.duration;manualSceneRanges[index]=[];ensureManualRanges(index);probe.removeAttribute('src');probe.load();refreshClipUI();};probe.onerror=()=>{probe.removeAttribute('src');probe.load();};}
@@ -555,7 +576,7 @@ async function renderWebM(){
     ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');if(end-start>20)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' is longer than 20 seconds. Shorten its Start–End range.');const sceneOutput=Math.max(1,Math.min(20,Number(range.outputDuration)||Math.min(20,end-start)));shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen:Math.min(sceneOutput,end-start),highlightScore:0,manual:true,manualRangeIndex:sceneIndex});});
     meta.removeAttribute('src');meta.load();continue;
    }
-   const candidateCount=Math.min(40,Math.max(shotsPerSource*4,12));
+   const candidateCount=Math.min(24,Math.max(shotsPerSource*2+1,12));
    const probeCanvas=document.createElement('canvas');probeCanvas.width=72;probeCanvas.height=72;
    const probeCtx=probeCanvas.getContext('2d',{willReadFrequently:true});
    const seekMeta=async(time)=>await new Promise((resolve,reject)=>{
@@ -592,7 +613,7 @@ async function renderWebM(){
     if(chosen.length>=shotsPerSource)break;
     if(chosen.every(x=>Math.abs(x.start-candidate.start)>=sourceLen*0.95))chosen.push(candidate);
    }
-   if(chosen.length<shotsPerSource)throw new Error('Could not find enough separate scenes in '+selectedFiles[sourceIndex].name+'. Reduce its scene count or use a longer video.');
+   if(chosen.length<shotsPerSource){chosen.length=0;for(let n=0;n<shotsPerSource;n++)chosen.push({start:usable*(shotsPerSource===1?0.5:n/(shotsPerSource-1)),score:0});}
    chosen.sort((a,b)=>a.start-b.start);
    chosen.forEach(candidate=>shotPlan.push({sourceIndex,start:candidate.start,sourceLen,outLen:Math.min(outLen,sourceLen),highlightScore:candidate.score}));
    meta.removeAttribute('src');meta.load();
