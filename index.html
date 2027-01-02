@@ -645,8 +645,8 @@ async function renderWebM(){
   target=audioTarget;
   let remainingOutput=target;
   for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
-  // Two alternating decoder slots prepare the next scene while the current scene plays.
-  renderSlots=[0,1].map(()=>{const el=document.createElement('video');el.muted=true;el.defaultMuted=true;el.playsInline=true;el.setAttribute('playsinline','');el.preload='auto';return el;});
+  // Three decoder slots keep two scenes of look-ahead, reducing stalls between cuts.
+  renderSlots=[0,1,2].map(()=>{const el=document.createElement('video');el.muted=true;el.defaultMuted=true;el.playsInline=true;el.setAttribute('playsinline','');el.preload='auto';return el;});
   const waitSlotData=(slot,clipName)=>new Promise((resolve,reject)=>{
    if(slot.readyState>=2&&slot.videoWidth){resolve();return;}
    const timer=setTimeout(()=>{cleanup();reject(new Error('Preloading scene timed out for "'+clipName+'".'));},30000);
@@ -672,10 +672,10 @@ async function renderWebM(){
    await waitSlotData(slot,clipName);
   };
   const preparations=[];
-  if(shotPlan[0])preparations[0]=prepareMontageShot(renderSlots[0],shotPlan[0]);
-  if(shotPlan[1])preparations[1]=prepareMontageShot(renderSlots[1],shotPlan[1]);
+  for(let preloadIndex=0;preloadIndex<Math.min(3,shotPlan.length);preloadIndex++)preparations[preloadIndex]=prepareMontageShot(renderSlots[preloadIndex],shotPlan[preloadIndex]);
   if(preparations[0])await preparations[0];
   if(preparations[1])await preparations[1];
+  if(preparations[2])await preparations[2];
   // Start/loop music only after the first two shots are ready.
   if(musicUrl){
    try{musicSource.start(0,musicBounds().start);}
@@ -686,7 +686,7 @@ async function renderWebM(){
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
   });
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
-   const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex,slotIndex=shotIndex%2;
+   const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex,slotIndex=shotIndex%3;
    await preparations[shotIndex];
    const selectedEffects=effectForShot(shotIndex);
    let playbackSpeed=shot.manual?1:(selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:1);
@@ -789,8 +789,8 @@ async function renderWebM(){
    });
    rendered+=activeRenderSeconds;
    video.pause();
-   // The finished slot is free: prepare scene i+2 while scene i+1 runs.
-   if(shotIndex+2<shotPlan.length)preparations[shotIndex+2]=prepareMontageShot(renderSlots[slotIndex],shotPlan[shotIndex+2]);
+   // Reuse the finished slot for scene i+3 while the next two scenes play.
+   if(shotIndex+3<shotPlan.length)preparations[shotIndex+3]=prepareMontageShot(renderSlots[slotIndex],shotPlan[shotIndex+3]);
   }
   renderSlots.forEach(cached=>{cached.pause();cached.removeAttribute('src');cached.load();});
   const actualRecordedSeconds=recordingStartedAt?(performance.now()-recordingStartedAt)/1000:0;
