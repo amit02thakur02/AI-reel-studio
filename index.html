@@ -174,7 +174,22 @@ input.addEventListener('change',async()=>{
    status.textContent='Securing '+source.name+' ('+(i+1)+' of '+incoming.length+')…';
    let stableCopy;
    try{
-    const bytes=await source.arrayBuffer();
+    let bytes;
+    // Some Android WebView content-provider files reject Blob.arrayBuffer().
+    // Fall back to FileReader, which reads the selected content URI through WebView.
+    try{
+     if(typeof source.arrayBuffer==='function')bytes=await source.arrayBuffer();
+    }catch(_){bytes=null;}
+    if(!bytes){
+     bytes=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result);
+      reader.onerror=()=>reject(reader.error||new Error('FileReader could not read the selected video.'));
+      reader.onabort=()=>reject(new Error('Video reading was cancelled.'));
+      reader.readAsArrayBuffer(source);
+     });
+    }
+    if(!bytes||!bytes.byteLength)throw new Error('The selected video is empty or unavailable.');
     stableCopy=new File([bytes],source.name,{type:source.type||'application/octet-stream',lastModified:source.lastModified||Date.now()});
    }catch(readError){
     throw new Error('Android could not read "'+source.name+'" when it was selected. Please choose the video again from Gallery.');
