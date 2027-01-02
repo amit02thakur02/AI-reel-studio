@@ -54,7 +54,8 @@ with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as tmp:
 required = [
     "sceneCounts", "manualSceneRanges", "renderSlots", "shotPlan",
     "MediaRecorder", "captureStream", "musicSource.loop",
-    "musicSource.start", "AndroidExport.beginSaveVideo",
+    "musicSource.start", "recorder.pause()", "recorder.resume()",
+    "Math.abs(rendered-target)>0.75", "AndroidExport.beginSaveVideo",
     "AndroidAudio.pickAudio", "speedRamp", "musicBounds"
 ]
 for token in required:
