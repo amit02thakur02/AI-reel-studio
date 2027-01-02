@@ -508,7 +508,7 @@ async function renderWebM(){
   if(musicUrl){const bounds=musicBounds();musicPreview.loop=false;musicPreview.pause();musicPreview.currentTime=bounds.start;if(Math.abs(musicPreview.currentTime-bounds.start)>0.05)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Could not seek to selected music section.')),5000);musicPreview.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});});}
   mixedAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track.clone()));
   currentStage='starting browser video recorder';
-  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:exportQuality==='1080p'?8500000:4500000,audioBitsPerSecond:160000});
+  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:exportQuality==='1080p'?6000000:3500000,audioBitsPerSecond:160000});
   recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
   // Start capture before drawing the first montage frame; otherwise the browser
   // may stop with no recorded chunks after the final frame.
