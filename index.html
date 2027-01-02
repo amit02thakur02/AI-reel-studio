@@ -10,7 +10,7 @@ header{padding:24px 18px 18px;max-width:1000px;margin:auto} .brand{font-size:12p
 main{max-width:1000px;margin:auto;padding:0 16px 40px;display:grid;gap:16px}.card{background:linear-gradient(145deg,#1b1d2c,#151725);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 14px 40px #0003}.card h2{font-size:17px;margin:0 0 12px}.upload{display:block;border:1.5px dashed #65568c;border-radius:16px;padding:24px 14px;text-align:center;background:#211d32;cursor:pointer}.upload strong{display:block;font-size:16px;margin:6px}.upload input{display:none}.small{font-size:12px;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#202233;border:1px solid var(--line);padding:12px;border-radius:13px;min-height:58px}.toggle span{font-size:13px;font-weight:650}.toggle input{width:19px;height:19px;accent-color:var(--accent)}
 select,button{font:inherit;border-radius:12px;border:1px solid var(--line);padding:12px;background:#222438;color:white;width:100%}button{border:0;background:linear-gradient(100deg,#8b5cf6,#db6ab2);font-weight:800;cursor:pointer;margin-top:12px;padding:14px}button:disabled{opacity:.45;cursor:not-allowed}.download-button{border-radius:12px;padding:15px;background:linear-gradient(100deg,#16a34a,#0d9488);font-weight:850;box-shadow:0 8px 22px #0004}.download-button[hidden]{display:none!important}
-.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.preview{background:#080910;border-radius:16px;min-height:280px;display:grid;place-items:center;overflow:hidden}.preview video{max-height:520px;max-width:100%;object-fit:contain}.empty{text-align:center;color:var(--muted);padding:35px}.clips{display:grid;gap:8px;margin-top:12px}.clip{display:grid;grid-template-columns:54px minmax(0,1fr) 76px;align-items:center;gap:10px;background:#202233;border-radius:10px;padding:8px;font-size:13px}.clip video{width:54px;height:62px;object-fit:cover;border-radius:7px}.clip-main{min-width:0;display:grid;gap:6px}.clip-name{overflow-wrap:anywhere}.clip-scenes{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px}.clip-scenes select{padding:6px 8px;font-size:12px;min-width:58px;width:auto}.scene-manual{grid-column:1/-1;display:grid;gap:8px;padding:10px;background:#171927;border:1px solid var(--line);border-radius:10px}.scene-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:6px;align-items:end}.scene-range label{font-size:10px;color:var(--muted)}.scene-range input{width:100%;min-width:0;padding:7px;background:#222438;color:white;border:1px solid var(--line);border-radius:8px}.scene-range button{font-size:11px;padding:7px;min-width:55px}.clip button{width:auto;min-width:64px;margin:0;padding:8px 10px;background:#492a39;border:1px solid #8c4b65;font-size:12px}.status{font-size:12px;color:#c4b5fd;margin-top:10px;min-height:18px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:130px}.preview{background:#080910;border-radius:16px;min-height:280px;display:grid;place-items:center;overflow:hidden}.preview video{max-height:520px;max-width:100%;object-fit:contain}.empty{text-align:center;color:var(--muted);padding:35px}.clips{display:grid;gap:8px;margin-top:12px}.clip{display:grid;grid-template-columns:54px minmax(0,1fr) 76px;align-items:center;gap:10px;background:#202233;border-radius:10px;padding:8px;font-size:13px}.clip video{width:54px;height:62px;object-fit:cover;border-radius:7px}.clip-main{min-width:0;display:grid;gap:6px}.clip-name{overflow-wrap:anywhere}.clip-scenes{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px}.clip-scenes select{padding:6px 8px;font-size:12px;min-width:58px;width:auto}.scene-manual{grid-column:1/-1;display:grid;gap:8px;padding:10px;background:#171927;border:1px solid var(--line);border-radius:10px}.scene-range{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:6px;align-items:end}.scene-range label{font-size:10px;color:var(--muted)}.scene-range input{width:100%;min-width:0;padding:7px;background:#222438;color:white;border:1px solid var(--line);border-radius:8px}.scene-range button{font-size:11px;padding:7px;min-width:55px}.clip button{width:auto;min-width:64px;margin:0;padding:8px 10px;background:#492a39;border:1px solid #8c4b65;font-size:12px}.status{font-size:12px;color:#c4b5fd;margin-top:10px;min-height:18px}
 @media(min-width:760px){main{grid-template-columns:1.05fr .95fr}.wide{grid-column:1/-1}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body>
@@ -29,7 +29,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
  <input id="previewSeek" type="range" min="0" max="1000" value="0" style="width:100%;accent-color:var(--accent);margin-top:8px">
  <div class="small">Drag the bar to move forward or backward in the video.</div>
 </div>
-<div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="60 seconds" selected>60 seconds · Default</option><option value="ai">Smart highlights · on-device scan</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option></select></div></div>
+<div class="row"><div><label class="small" for="ratio">Frame format</label><select id="ratio"><option value="9:16">Portrait · 9:16</option><option value="4:5">Social · 4:5</option><option value="16:9">Landscape · 16:9</option></select></div><div><label class="small" for="duration">Reel length</label><select id="duration"><option value="120 seconds">120 seconds · 2 minutes</option><option value="90 seconds">90 seconds · 1.5 minutes</option><option value="60 seconds" selected>60 seconds · 1 minute</option><option value="30 seconds">30 seconds</option><option value="15 seconds">15 seconds</option><option value="ai">Smart highlights · on-device scan</option></select></div></div>
 <div style="margin-top:12px"><label class="small" for="reelStyle">Video style</label><select id="reelStyle"><option value="natural">Natural · Original colours</option><option value="cinematic">Cinematic · Film look</option><option value="emotional">Emotional · Soft & warm</option><option value="birthday">Birthday celebration · Festive glow</option><option value="vintage">Vintage · Retro look</option></select><p class="small" id="styleDescription">Keep the original look of your clips.</p></div>
 </section>
 <section class="card wide">
@@ -42,7 +42,7 @@ select,button{font:inherit;border-radius:12px;border:1px solid var(--line);paddi
 <div class="row" style="margin-top:10px"><div><label class="small" for="syncMode">Reel timing</label><select id="syncMode"><option value="video">Video-based · fit music to clips</option><option value="audio">Audio-based · follow selected music duration</option><option value="beat">Music beat feel · visual pulse</option></select></div><div><label class="small" for="effectStrength">Effect strength</label><select id="effectStrength"><option value="soft">Soft</option><option value="medium" selected>Medium</option><option value="strong">Strong</option></select></div></div>
 <p class="small" id="effectDescription" style="margin-top:10px">Auto mode applies a mix of motion and colour treatments. Story themes guide the mood; they do not yet identify people or understand scene meaning.</p>
 </section>
-<section class="card wide"><h2>04 · Add music & create video</h2><p>Add long or short videos. The app automatically trims each video to fit your selected 15, 30 or 60-second reel length, then mixes your clips and music.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls preload="metadata" style="display:none;width:100%;margin-top:10px"></audio>
+<section class="card wide"><h2>04 · Add music & create video</h2><p>Create 15-second to 2-minute reels. Keep each scene short (up to 20 seconds); set its exact source range and output length in Manual mode. Music loops until the reel ends.</p><label class="upload" style="padding:18px"><strong>🎵 Add background music</strong><span class="small">MP3, M4A, WAV or AAC · optional</span><input id="musicFile" type="file" accept="audio/*"></label><audio id="musicPreview" controls preload="metadata" style="display:none;width:100%;margin-top:10px"></audio>
 <div id="musicTrimPanel" style="display:none;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#202233">
  <div style="font-weight:700;margin-bottom:8px">✂ Trim music · choose the part to use</div>
  <div><label class="small" for="musicTrimStart">Start point · song ke beech se shuru karein</label><input id="musicTrimStart" type="range" min="0" max="0" step="0.1" value="0" style="width:100%;accent-color:var(--accent)"></div><div style="margin-top:10px"><label class="small" for="musicTrimEnd">End point · clip yahan khatam karein</label><input id="musicTrimEnd" type="range" min="1" max="60" step="0.1" value="60" style="width:100%;accent-color:var(--accent)"></div><div class="row" style="margin-top:8px"><span class="small" id="musicStartLabel">Start: 0:00</span><span class="small" id="musicEndLabel">End: 1:00</span><span class="small" id="musicDurationLabel">Selected: 60 sec</span></div>
@@ -74,15 +74,15 @@ async function clearStoredMusic(){const db=await openMusicDB();return new Promis
 const musicTrimPanel=document.getElementById('musicTrimPanel'),musicTrimStart=document.getElementById('musicTrimStart'),musicTrimEnd=document.getElementById('musicTrimEnd'),musicTrimInfo=document.getElementById('musicTrimInfo');
 const musicStartLabel=document.getElementById('musicStartLabel'),musicEndLabel=document.getElementById('musicEndLabel'),musicDurationLabel=document.getElementById('musicDurationLabel');
 function clockSeconds(value){const n=Math.max(0,Math.floor(Number(value)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
-function musicBounds(){const duration=Number.isFinite(musicPreview.duration)?musicPreview.duration:0;const start=Math.max(0,Math.min(Math.max(0,duration-0.1),Number(musicTrimStart.value)||0));const end=Math.max(start,Math.min(duration,start+60,Number(musicTrimEnd.value)||Math.min(duration,start+60)));return {start,end,duration};}
-function updateMusicSelection(){const duration=Number.isFinite(musicPreview.duration)?musicPreview.duration:0;let start=Math.max(0,Math.min(Math.max(0,duration-0.1),Number(musicTrimStart.value)||0));let end=Number(musicTrimEnd.value)||Math.min(duration,start+60);end=Math.max(Math.min(duration,start+0.1),Math.min(end,start+60,duration));musicTrimStart.max=String(Math.max(0,duration-0.1));musicTrimEnd.min=String(Math.min(duration,start+0.1));musicTrimEnd.max=String(Math.min(duration,start+60));musicTrimStart.value=String(start);musicTrimEnd.value=String(end);musicStartLabel.textContent='Start: '+clockSeconds(start);musicEndLabel.textContent='End: '+clockSeconds(end);musicDurationLabel.textContent='Selected: '+Math.round(end-start)+' sec';musicTrimInfo.textContent='Selected clip: '+clockSeconds(start)+' se '+clockSeconds(end)+' tak. Start aur End dono set kar sakte hain (maximum 60 sec).';}
-function applyMusic(blob,name){if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(blob);musicPreview.src=musicUrl;musicPreview.style.display='block';musicTrimPanel.style.display='block';musicTrimStart.value='0';musicTrimEnd.value='60';musicStatus.textContent='Music ready: '+name+' · saved on this device.';removeMusic.style.display='block';}
-musicPreview.addEventListener('loadedmetadata',()=>{musicTrimStart.value='0';musicTrimEnd.value=String(Math.min(60,musicPreview.duration));updateMusicSelection();});
+function musicBounds(){const duration=Number.isFinite(musicPreview.duration)?musicPreview.duration:0;const start=Math.max(0,Math.min(Math.max(0,duration-0.1),Number(musicTrimStart.value)||0));const end=Math.max(start,Math.min(duration,start+120,Number(musicTrimEnd.value)||Math.min(duration,start+120)));return {start,end,duration};}
+function updateMusicSelection(){const duration=Number.isFinite(musicPreview.duration)?musicPreview.duration:0;let start=Math.max(0,Math.min(Math.max(0,duration-0.1),Number(musicTrimStart.value)||0));let end=Number(musicTrimEnd.value)||Math.min(duration,start+60);end=Math.max(Math.min(duration,start+0.1),Math.min(end,start+120,duration));musicTrimStart.max=String(Math.max(0,duration-0.1));musicTrimEnd.min=String(Math.min(duration,start+0.1));musicTrimEnd.max=String(Math.min(duration,start+120));musicTrimStart.value=String(start);musicTrimEnd.value=String(end);musicStartLabel.textContent='Start: '+clockSeconds(start);musicEndLabel.textContent='End: '+clockSeconds(end);musicDurationLabel.textContent='Selected: '+Math.round(end-start)+' sec';musicTrimInfo.textContent='Selected clip: '+clockSeconds(start)+' se '+clockSeconds(end)+' tak. Start aur End dono set kar sakte hain (maximum 120 sec).';}
+function applyMusic(blob,name){if(musicUrl)URL.revokeObjectURL(musicUrl);musicUrl=URL.createObjectURL(blob);musicPreview.src=musicUrl;musicPreview.style.display='block';musicTrimPanel.style.display='block';musicTrimStart.value='0';musicTrimEnd.value='120';musicStatus.textContent='Music ready: '+name+' · saved on this device.';removeMusic.style.display='block';}
+musicPreview.addEventListener('loadedmetadata',()=>{musicTrimStart.value='0';musicTrimEnd.value=String(Math.min(120,musicPreview.duration));updateMusicSelection();});
 musicTrimStart.addEventListener('input',updateMusicSelection);
 musicTrimEnd.addEventListener('input',updateMusicSelection);
 document.getElementById('previewMusicTrim').addEventListener('click',async()=>{const b=musicBounds();if(!musicUrl||b.end<=b.start){musicTrimInfo.textContent='Please choose a valid music section.';return;}musicPreview.pause();musicPreview.currentTime=b.start;try{await new Promise((resolve,reject)=>{if(Math.abs(musicPreview.currentTime-b.start)<0.05){resolve();return;}const timer=setTimeout(()=>reject(new Error('Audio seek timed out')),5000);musicPreview.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});});await musicPreview.play();musicTrimInfo.textContent='Previewing '+clockSeconds(b.start)+' to '+clockSeconds(b.end)+'…';}catch(_){musicTrimInfo.textContent='Could not seek to this audio section. Try another audio file.';}});
 musicPreview.addEventListener('timeupdate',()=>{if(!musicPreview.paused&&musicPreview.currentTime>=musicBounds().end){musicPreview.pause();musicPreview.currentTime=musicBounds().start;}});
-document.getElementById('resetMusicTrim').addEventListener('click',()=>{musicTrimStart.value='0';musicTrimEnd.value=String(Math.min(60,Number(musicPreview.duration)||60));updateMusicSelection();musicPreview.pause();musicPreview.currentTime=0;});
+document.getElementById('resetMusicTrim').addEventListener('click',()=>{musicTrimStart.value='0';musicTrimEnd.value=String(Math.min(120,Number(musicPreview.duration)||120));updateMusicSelection();musicPreview.pause();musicPreview.currentTime=0;});
 musicFile.addEventListener('change',async()=>{const f=musicFile.files[0];if(!f)return;applyMusic(f,f.name);try{await storeMusic(f);}catch(e){musicStatus.textContent='Music selected for this session. Device save was unavailable.';}});
 if(window.AndroidAudio){
  musicFile.addEventListener('click',event=>{event.preventDefault();try{AndroidAudio.pickAudio();}catch(_){musicStatus.textContent='Android music picker could not open. Use Browse available audio below.';}});
@@ -152,7 +152,7 @@ function refreshClipUI(){
   const name=document.createElement('span');name.className='clip-name';name.textContent=(index+1)+'. '+file.name;
   const sceneRow=document.createElement('label');sceneRow.className='clip-scenes';sceneRow.textContent='Scenes from this video';
   const sceneSelect=document.createElement('select');sceneSelect.setAttribute('aria-label','Number of scenes from '+file.name);
-  [1,2,3,4,5].forEach(count=>{const option=document.createElement('option');option.value=String(count);option.textContent=String(count);option.selected=(sceneCounts[index]||1)===count;sceneSelect.append(option);});
+  [1,2,3,4,5,6,7,8,9,10].forEach(count=>{const option=document.createElement('option');option.value=String(count);option.textContent=String(count);option.selected=(sceneCounts[index]||1)===count;sceneSelect.append(option);});
   sceneSelect.addEventListener('change',()=>{sceneCounts[index]=Number(sceneSelect.value);ensureManualRanges(index);refreshClipUI();});sceneRow.append(sceneSelect);
   const modeRow=document.createElement('label');modeRow.className='clip-scenes';modeRow.textContent='Selection mode';
   const modeSelect=document.createElement('select');modeSelect.setAttribute('aria-label','Scene selection mode for '+file.name);
@@ -162,12 +162,12 @@ function refreshClipUI(){
   if(sceneModes[index]==='manual'){
    manualPanel=document.createElement('div');manualPanel.className='scene-manual';
    const duration=sceneDurations[index]||0;
-   const hint=document.createElement('div');hint.className='small';hint.textContent=duration?'Set start and end time in seconds for each scene. Video length: '+duration.toFixed(1)+' sec.':'Reading video duration…';manualPanel.append(hint);
+   const hint=document.createElement('div');hint.className='small';hint.textContent=duration?'Set the exact source range and output length (1–20 sec) for each scene. Video length: '+duration.toFixed(1)+' sec.':'Reading video duration…';manualPanel.append(hint);
    (manualSceneRanges[index]||[]).forEach((range,sceneIndex)=>{
     const row=document.createElement('div');row.className='scene-range';
     const makeField=(label,value,field)=>{const wrap=document.createElement('label');wrap.textContent=label;const inputTime=document.createElement('input');inputTime.type='number';inputTime.min='0';inputTime.max=String(duration||3600);inputTime.step='0.1';inputTime.value=String(value);inputTime.addEventListener('change',()=>{manualSceneRanges[index][sceneIndex][field]=Math.max(0,Math.min(duration||3600,Number(inputTime.value)||0));if(field==='end'&&manualSceneRanges[index][sceneIndex].end<=manualSceneRanges[index][sceneIndex].start)manualSceneRanges[index][sceneIndex].end=Math.min(duration||3600,manualSceneRanges[index][sceneIndex].start+0.5);});wrap.append(inputTime);return wrap;};
-    row.append(makeField('Scene '+(sceneIndex+1)+' · Start (sec)',range.start,'start'),makeField('End (sec)',range.end,'end'));
-    const play=document.createElement('button');play.type='button';play.textContent='Preview';play.addEventListener('click',()=>{const pv=preview.querySelector('video');if(pv){pv.pause();pv.src=urls[index];pv.load();const seek=()=>{pv.currentTime=range.start;pv.play().catch(()=>{});pv.removeEventListener('loadedmetadata',seek);};if(pv.readyState>=1)seek();else pv.addEventListener('loadedmetadata',seek,{once:true});}});row.append(play);manualPanel.append(row);
+    row.append(makeField('Scene '+(sceneIndex+1)+' · Start (sec)',range.start,'start'),makeField('End (sec)',range.end,'end'),makeField('Output (sec · max 20)',range.outputDuration||15,'outputDuration'));
+    const play=document.createElement('button');play.type='button';play.textContent='Preview';play.addEventListener('click',()=>{const pv=preview.querySelector('video');if(pv){const start=Math.max(0,Number(range.start)||0),end=Math.max(start+0.1,Number(range.end)||start+0.1);pv.pause();pv.ontimeupdate=null;pv.src=urls[index];pv.load();const seek=()=>{pv.currentTime=start;pv.ontimeupdate=()=>{if(pv.currentTime>=end){pv.pause();pv.currentTime=end;}};pv.play().catch(()=>{});pv.removeEventListener('loadedmetadata',seek);};if(pv.readyState>=1)seek();else pv.addEventListener('loadedmetadata',seek,{once:true});}});row.append(play);manualPanel.append(row);
    });
    const note=document.createElement('div');note.className='small';note.textContent='Manual mode uses only these exact time ranges.';manualPanel.append(note);
   }
@@ -194,9 +194,9 @@ function refreshClipUI(){
  renderButton.disabled=selectedFiles.length===0;
 }
 function ensureManualRanges(index){
- const duration=sceneDurations[index]||0,count=Math.max(1,Math.min(5,Number(sceneCounts[index])||1));
+ const duration=sceneDurations[index]||0,count=Math.max(1,Math.min(10,Number(sceneCounts[index])||1));
  const old=manualSceneRanges[index]||[];const ranges=[];
- for(let i=0;i<count;i++){const startDefault=duration?(duration/count)*i:0,endDefault=duration?(duration/count)*(i+1):0;const prior=old[i];ranges.push(prior?{start:Math.max(0,Number(prior.start)||0),end:Math.max((Number(prior.start)||0)+0.5,Number(prior.end)||endDefault)}:{start:startDefault,end:endDefault});}
+ for(let i=0;i<count;i++){const startDefault=duration?(duration/count)*i:0,endDefault=duration?(duration/count)*(i+1):0;const prior=old[i];ranges.push(prior?{start:Math.max(0,Number(prior.start)||0),end:Math.max((Number(prior.start)||0)+0.5,Number(prior.end)||endDefault),outputDuration:Math.max(1,Math.min(20,Number(prior.outputDuration)||15))}:{start:startDefault,end:endDefault,outputDuration:15});}
  manualSceneRanges[index]=ranges;
 }
 function loadSceneDuration(index,url){const probe=document.createElement('video');probe.preload='metadata';probe.src=url;probe.onloadedmetadata=()=>{if(urls[index]!==url){probe.removeAttribute('src');probe.load();return;}sceneDurations[index]=probe.duration;manualSceneRanges[index]=[];ensureManualRanges(index);probe.removeAttribute('src');probe.load();refreshClipUI();};probe.onerror=()=>{probe.removeAttribute('src');probe.load();};}
@@ -521,9 +521,9 @@ async function renderWebM(){
    recorder.addEventListener('error',()=>reject(new Error('The browser recorder stopped unexpectedly.')),{once:true});
   });
   const durationChoice=document.getElementById('duration').value;
-  const baseTarget=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:60;
-  const audioTarget=syncMode.value==='audio'&&musicUrl&&Number.isFinite(musicPreview.duration)?Math.min(60,Math.max(5,musicBounds().end-musicBounds().start)):baseTarget;
-  const target=audioTarget;
+  const baseTarget=durationChoice==='15 seconds'?15:durationChoice==='30 seconds'?30:durationChoice==='90 seconds'?90:durationChoice==='120 seconds'?120:60;
+  const audioTarget=syncMode.value==='audio'&&musicUrl&&Number.isFinite(musicPreview.duration)?Math.min(120,Math.max(5,musicBounds().end-musicBounds().start)):baseTarget;
+  let target=audioTarget;
   // Build a punchy montage: several short excerpts from different positions in every source.
   // This is timeline sampling, not semantic AI highlight detection.
   // Use the scene count selected individually for each uploaded video.
@@ -541,13 +541,13 @@ async function renderWebM(){
    if(!Number.isFinite(duration)||duration<=0){meta.removeAttribute('src');meta.load();continue;}
    // Local highlight scoring: compare low-resolution frames inside candidate
    // windows. Motion + visual detail are used as a lightweight proxy, not AI semantics.
-   const shotsPerSource=Math.max(1,Math.min(5,Number(sceneCounts[sourceIndex])||1));
-   const outLen=target/Math.max(1,totalScenes);const sourceLen=Math.min(duration,outLen*1.16),usable=Math.max(0,duration-sourceLen);
+   const shotsPerSource=Math.max(1,Math.min(10,Number(sceneCounts[sourceIndex])||1));
+   const outLen=Math.min(20,target/Math.max(1,totalScenes));const sourceLen=Math.min(duration,outLen*1.16),usable=Math.max(0,duration-sourceLen);
    if(sceneModes[sourceIndex]==='manual'){
     ensureManualRanges(sourceIndex);
     const ranges=manualSceneRanges[sourceIndex]||[];
     if(ranges.length!==shotsPerSource)throw new Error('Please set the manual scene count for '+selectedFiles[sourceIndex].name+'.');
-    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen,highlightScore:0,manual:true});});
+    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');if(end-start>20)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' is longer than 20 seconds. Shorten its Start–End range.');const sceneOutput=Math.max(1,Math.min(20,Number(range.outputDuration)||Math.min(20,end-start)));shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen:sceneOutput,highlightScore:0,manual:true});});
     meta.removeAttribute('src');meta.load();continue;
    }
    const candidateCount=Math.min(10,Math.max(shotsPerSource*3,3));
@@ -593,11 +593,15 @@ async function renderWebM(){
    meta.removeAttribute('src');meta.load();
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
+  const plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
+  target=Math.min(audioTarget,plannedDuration);
+  let remainingOutput=target;
+  for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
   // Preserve upload order: the first selected video remains the opening shot.
   for(let shotIndex=0;shotIndex<shotPlan.length&&rendered<target;shotIndex++){
    const shot=shotPlan[shotIndex],sourceIndex=shot.sourceIndex;
    const selectedEffects=effectForShot(shotIndex);
-   const playbackSpeed=selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:[1.08,1.16,1.24,1.12][shotIndex%4];
+   const playbackSpeed=shot.manual?1:(selectedEffects.motion==='slow'?0.65:selectedEffects.motion==='fast'?1.65:selectedEffects.motion==='slow-fast'?0.72:selectedEffects.motion==='fast-slow'?1.55:[1.08,1.16,1.24,1.12][shotIndex%4]);
    activeClipName=selectedFiles[sourceIndex].name;
    currentStage='decoding montage shot '+(shotIndex+1)+' of '+shotPlan.length;
    renderStatus.textContent='Selecting highlight '+(shotIndex+1)+' of '+shotPlan.length+'…';
@@ -606,7 +610,7 @@ async function renderWebM(){
    video.src=exportUrls[sourceIndex];video.load();
    await waitForReadyState(1,'loadedmetadata');
    // Match source playback time to the intended output duration at this shot's speed.
-   shot.sourceLen=Math.min(Math.max(0.05,shot.manual?shot.sourceLen:video.duration-shot.start),shot.outLen*playbackSpeed);
+   shot.sourceLen=shot.manual?Math.max(0.05,Math.min(shot.sourceLen,video.duration-shot.start)):Math.min(Math.max(0.05,video.duration-shot.start),shot.outLen*playbackSpeed);
    await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>{cleanup();reject(new Error('Could not seek to a montage section in "'+activeClipName+'".'));},15000);
     const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',ready);video.removeEventListener('error',fail);};
@@ -668,8 +672,8 @@ async function renderWebM(){
       // Fast playback can consume the available tail of a source clip before
       // the output shot duration is complete. Restart that excerpt instead of
       // waiting forever on an ended/paused media element.
-      if(video.ended&&activeRenderSeconds<shot.outLen){
-       video.currentTime=Math.min(shot.start,Math.max(0,video.duration-0.1));
+      if((video.ended||(shot.manual&&video.currentTime>=shot.start+shot.sourceLen-0.05))&&activeRenderSeconds<shot.outLen){
+       video.pause();video.currentTime=Math.min(shot.start,Math.max(0,video.duration-0.1));
        video.play().catch(()=>{});
       }
       const frameReady=video.readyState>=2&&!video.seeking&&(!video.paused||video.ended);
