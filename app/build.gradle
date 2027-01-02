@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
 }
+def ciBuildNumber = System.getenv('GITHUB_RUN_NUMBER') ?: '1'
 android {
     namespace 'com.akshat.reelstudio'
     compileSdk 35
@@ -12,8 +13,8 @@ android {
         applicationId 'com.akshat.reelstudio'
         minSdk 23
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode ciBuildNumber.toInteger()
+        versionName '1.0.' + ciBuildNumber
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
