@@ -750,8 +750,11 @@ async function renderWebM(){
     if(progress<0.055){ctx.fillStyle='rgba(255,255,255,'+(0.22*(1-progress/0.055))+')';ctx.fillRect(0,0,canvas.width,canvas.height);}
     ctx.restore();
    };
+   // Resume recording only after the next scene is decoded and playing.
+   // This excludes decoder/seek preparation gaps from the exported timeline.
+   if(shotIndex>0&&recorder.state==='paused')recorder.resume();
    drawFrame();
-   if(shotIndex===0){recorder.start(1000);recordingStartedAt=performance.now();}
+   if(shotIndex===0)recorder.start(1000);
    let activeRenderSeconds=0;
    let lastVideoTime=video.currentTime;
    let lastTickAt=performance.now();
@@ -796,13 +799,15 @@ async function renderWebM(){
    });
    rendered+=activeRenderSeconds;
    video.pause();
+   // Pause the recorder between scenes so a slow seek/preload cannot become
+   // a frozen frame or an unintended gap in the saved reel.
+   if(recorder.state==='recording')recorder.pause();
    // Reuse the finished slot for scene i+3 while the next two scenes play.
    if(shotIndex+3<shotPlan.length)preparations[shotIndex+3]=prepareMontageShot(renderSlots[slotIndex],shotPlan[shotIndex+3]);
   }
   renderSlots.forEach(cached=>{cached.pause();cached.removeAttribute('src');cached.load();});
-  const actualRecordedSeconds=recordingStartedAt?(performance.now()-recordingStartedAt)/1000:0;
-  if(Math.abs(actualRecordedSeconds-target)>1.25)throw new Error('The phone recorder captured '+actualRecordedSeconds.toFixed(1)+' seconds instead of '+target+' seconds. The export was stopped rather than saving a reel with the wrong length.');
-  rendered=actualRecordedSeconds;
+  if(Math.abs(rendered-target)>0.75)throw new Error('The rendered scenes total '+rendered.toFixed(1)+' seconds instead of '+target+' seconds. The export was stopped rather than saving a reel with the wrong length.');
+  if(recorder.state==='paused')recorder.resume();
   if(recorder.state!=='inactive'){recorder.requestData();recorder.stop();}
   await stopped;
   if(!chunks.length)throw new Error('The browser returned an empty video. Try fewer or shorter clips.');
