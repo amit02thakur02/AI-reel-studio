@@ -791,7 +791,10 @@ async function renderWebM(){
       // timeline. A stalled decoder must never turn one frozen frame into
       // several seconds of apparently successful output.
       if(frameReady&&sourceDelta>0.0005){
-       activeRenderSeconds=Math.min(shot.outLen,activeRenderSeconds+wallDelta);
+       // requestAnimationFrame can run twice for each decoded video frame on
+       // phones. Count decoded media time, not a single RAF wall-time slice;
+       // otherwise scene duration is under-counted and valid clips fail early.
+       activeRenderSeconds=Math.min(shot.outLen,activeRenderSeconds+sourceDelta/Math.max(0.1,video.playbackRate));
        lastVideoTime=currentVideoTime;
        lastFrameProgressAt=now;
       }else if(sourceDelta<0){
