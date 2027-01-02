@@ -147,7 +147,7 @@ function refreshClipUI(){
  clips.replaceChildren();
  selectedFiles.forEach((file,index)=>{
   const item=document.createElement('div');item.className='clip';
-  const thumb=document.createElement('video');thumb.src=urls[index];thumb.muted=true;thumb.playsInline=true;
+  const thumb=document.createElement('video');thumb.src=urls[index];thumb.muted=true;thumb.autoplay=true;thumb.loop=true;thumb.playsInline=true;thumb.preload='auto';thumb.addEventListener('loadedmetadata',()=>{try{thumb.currentTime=Math.min(0.15,Math.max(0,thumb.duration-0.05));}catch(_){}});thumb.play().catch(()=>{});
   const main=document.createElement('div');main.className='clip-main';
   const name=document.createElement('span');name.className='clip-name';name.textContent=(index+1)+'. '+file.name;
   const sceneRow=document.createElement('label');sceneRow.className='clip-scenes';sceneRow.textContent='Scenes from this video';
@@ -175,7 +175,7 @@ function refreshClipUI(){
   item.append(thumb,main);if(manualPanel)item.append(manualPanel);item.append(remove);clips.append(item);
  });
  if(selectedFiles.length){
-  const pv=document.createElement('video');pv.src=urls[0];pv.controls=true;pv.playsInline=true;pv.setAttribute('playsinline','');pv.preload='metadata';pv.style.width='100%';pv.style.maxHeight='520px';preview.replaceChildren(pv);
+  const pv=document.createElement('video');pv.src=urls[0];pv.controls=true;pv.playsInline=true;pv.setAttribute('playsinline','');pv.preload='auto';pv.style.width='100%';pv.style.maxHeight='520px';preview.replaceChildren(pv);const firstManual=sceneModes[0]==='manual'?(manualSceneRanges[0]||[])[0]:null;if(firstManual){const start=Math.max(0,Number(firstManual.start)||0),end=Math.max(start+0.1,Number(firstManual.end)||start+0.1);let rangeReady=false;const applyRange=()=>{if(rangeReady)return;rangeReady=true;try{pv.currentTime=start;}catch(_){}};pv.addEventListener('loadedmetadata',applyRange,{once:true});pv.addEventListener('timeupdate',()=>{if(pv.currentTime>=end){pv.pause();pv.currentTime=end;}});pv.addEventListener('seeking',()=>{if(pv.currentTime<start)pv.currentTime=start;if(pv.currentTime>end)pv.currentTime=end;});if(pv.readyState>=1)applyRange();}
   const pc=document.getElementById('previewControls'),seek=document.getElementById('previewSeek'),clock=document.getElementById('previewClock');
   pc.style.display='block';seek.value='0';clock.textContent='Loading video duration…';
   const fmt=t=>{if(!Number.isFinite(t))return '0:00';const n=Math.max(0,Math.floor(t));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};
@@ -550,7 +550,7 @@ async function renderWebM(){
     ensureManualRanges(sourceIndex);
     const ranges=manualSceneRanges[sourceIndex]||[];
     if(ranges.length!==shotsPerSource)throw new Error('Please set the manual scene count for '+selectedFiles[sourceIndex].name+'.');
-    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');if(end-start>20)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' is longer than 20 seconds. Shorten its Start–End range.');const sceneOutput=Math.max(1,Math.min(20,Number(range.outputDuration)||Math.min(20,end-start)));shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen:sceneOutput,highlightScore:0,manual:true});});
+    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');if(end-start>20)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' is longer than 20 seconds. Shorten its Start–End range.');const sceneOutput=Math.max(1,Math.min(20,Number(range.outputDuration)||Math.min(20,end-start)));shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen:sceneOutput,highlightScore:0,manual:true,manualRangeIndex:sceneIndex});});
     meta.removeAttribute('src');meta.load();continue;
    }
    const candidateCount=Math.min(10,Math.max(shotsPerSource*3,3));
@@ -596,7 +596,17 @@ async function renderWebM(){
    meta.removeAttribute('src');meta.load();
   }
   if(!shotPlan.length)throw new Error('No usable video segments were found.');
-  const plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
+  let plannedDuration=shotPlan.reduce((sum,shot)=>sum+shot.outLen,0);
+  const manualShots=shotPlan.filter(shot=>shot.manual);
+  if(manualShots.length&&plannedDuration<audioTarget){
+   let repeatIndex=0;
+   while(plannedDuration<audioTarget&&repeatIndex<120){
+    const original=manualShots[repeatIndex%manualShots.length];
+    const outLen=Math.min(original.outLen,audioTarget-plannedDuration);
+    shotPlan.push({...original,outLen,repeat:true});
+    plannedDuration+=outLen;repeatIndex++;
+   }
+  }
   target=Math.min(audioTarget,plannedDuration);
   let remainingOutput=target;
   for(const shot of shotPlan){shot.outLen=Math.min(shot.outLen,remainingOutput);remainingOutput-=shot.outLen;if(remainingOutput<=0)break;}
@@ -727,7 +737,7 @@ async function renderWebM(){
   const isMp4=mime.toLowerCase().includes('mp4');
   downloadReel.download=isMp4?'akshat-reel.mp4':'akshat-reel.webm';
   downloadReel.textContent='⬇ Download your reel ('+(blob.size/1048576).toFixed(1)+' MB · '+(isMp4?'MP4':'WebM')+')';downloadReel.hidden=false;
-  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · '+(isMp4?'MP4':'WebM')+'. '+(musicUrl?'Background music is mixed into the export.':'No background music selected.');
+  renderStatus.textContent='Export complete · '+Math.round(rendered)+' seconds · '+(isMp4?'MP4':'WebM')+'. '+(shotPlan.some(shot=>shot.repeat)?'Selected manual trim ranges were repeated to reach the chosen reel length. ':'')+(musicUrl?'Background music is mixed into the export.':'No background music selected.');
  }catch(error){
   if(activeClipAudioSource){try{activeClipAudioSource.disconnect();}catch(_){}activeClipAudioSource=null;}
   if(recorder&&recorder.state!=='inactive'){try{recorder.stop();}catch(_){}}
