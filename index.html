@@ -184,7 +184,7 @@ function ensureManualRanges(index){
  for(let i=0;i<count;i++){const startDefault=duration?(duration/count)*i:0,endDefault=duration?(duration/count)*(i+1):0;const prior=old[i];ranges.push(prior?{start:Math.max(0,Number(prior.start)||0),end:Math.max((Number(prior.start)||0)+0.5,Number(prior.end)||endDefault)}:{start:startDefault,end:endDefault});}
  manualSceneRanges[index]=ranges;
 }
-function loadSceneDuration(index,url){const probe=document.createElement('video');probe.preload='metadata';probe.src=url;probe.onloadedmetadata=()=>{sceneDurations[index]=probe.duration;ensureManualRanges(index);probe.removeAttribute('src');probe.load();refreshClipUI();};probe.onerror=()=>{probe.removeAttribute('src');probe.load();};}
+function loadSceneDuration(index,url){const probe=document.createElement('video');probe.preload='metadata';probe.src=url;probe.onloadedmetadata=()=>{if(urls[index]!==url){probe.removeAttribute('src');probe.load();return;}sceneDurations[index]=probe.duration;manualSceneRanges[index]=[];ensureManualRanges(index);probe.removeAttribute('src');probe.load();refreshClipUI();};probe.onerror=()=>{probe.removeAttribute('src');probe.load();};}
 function removeClip(index){
  if(index<0||index>=selectedFiles.length)return;
  URL.revokeObjectURL(urls[index]);selectedFiles.splice(index,1);urls.splice(index,1);sceneCounts.splice(index,1);sceneModes.splice(index,1);sceneDurations.splice(index,1);manualSceneRanges.splice(index,1);refreshClipUI();
@@ -532,7 +532,7 @@ async function renderWebM(){
     ensureManualRanges(sourceIndex);
     const ranges=manualSceneRanges[sourceIndex]||[];
     if(ranges.length!==shotsPerSource)throw new Error('Please set the manual scene count for '+selectedFiles[sourceIndex].name+'.');
-    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen,highlightScore:0});});
+    ranges.forEach((range,sceneIndex)=>{const start=Math.max(0,Math.min(duration,Number(range.start)||0)),end=Math.max(0,Math.min(duration,Number(range.end)||0));if(end<=start)throw new Error('Manual Scene '+(sceneIndex+1)+' in '+selectedFiles[sourceIndex].name+' needs an End time after Start.');shotPlan.push({sourceIndex,start,sourceLen:end-start,outLen,highlightScore:0,manual:true});});
     meta.removeAttribute('src');meta.load();continue;
    }
    const candidateCount=Math.min(10,Math.max(shotsPerSource*3,3));
@@ -591,7 +591,7 @@ async function renderWebM(){
    video.src=exportUrls[sourceIndex];video.load();
    await waitForReadyState(1,'loadedmetadata');
    // Match source playback time to the intended output duration at this shot's speed.
-   shot.sourceLen=Math.min(Math.max(0.05,video.duration-shot.start),shot.outLen*playbackSpeed);
+   shot.sourceLen=Math.min(Math.max(0.05,shot.manual?shot.sourceLen:video.duration-shot.start),shot.outLen*playbackSpeed);
    await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>{cleanup();reject(new Error('Could not seek to a montage section in "'+activeClipName+'".'));},15000);
     const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',ready);video.removeEventListener('error',fail);};
